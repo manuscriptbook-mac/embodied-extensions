@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- sense-hub を LaunchAgent として常駐させる設定の例。
+     /PATH/TO/embodied-extensions を実際の絶対パスに置き換え、~/Library/LaunchAgents/ に置く。
+     手順は sense-hub/README.md を参照。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.embodied-extensions.sense-hub</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/PATH/TO/embodied-extensions/.venv/bin/sense-hub</string>
+  </array>
+  <key>WorkingDirectory</key><string>/PATH/TO/embodied-extensions</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- 掲示板。使わないなら次の 2 つを消す -->
+    <key>SENSE_BOARD_TOKEN_DIR</key><string>/PATH/TO/HOME/.local/share/embodied-extensions/memos/secrets</string>
+    <key>SENSE_BOARD_PEOPLE</key><string>human</string>
+    <key>SENSE_HUB_ROOMS</key><string>/PATH/TO/embodied-extensions/rooms.toml</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/PATH/TO/embodied-extensions/sense-hub.log</string>
+  <key>StandardErrorPath</key><string>/PATH/TO/embodied-extensions/sense-hub.log</string>
+</dict>
+</plist>

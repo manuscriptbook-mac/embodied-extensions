@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- BLE spike: LaunchAgent から BLE スキャンを 1 回だけ実行し、TCC の扱いを確かめる。
+     /PATH/TO/spikes/ble を実際の絶対パスに置き換えて使う（README 参照）。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.embodied-extensions.blescan-test</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/PATH/TO/spikes/ble/.venv/bin/python</string>
+    <string>/PATH/TO/spikes/ble/scan_raw.py</string>
+    <string>20</string>
+    <string>/PATH/TO/spikes/ble/launchd_adverts.jsonl</string>
+  </array>
+  <key>WorkingDirectory</key><string>/PATH/TO/spikes/ble</string>
+  <key>StandardOutPath</key><string>/PATH/TO/spikes/ble/launchd.out</string>
+  <key>StandardErrorPath</key><string>/PATH/TO/spikes/ble/launchd.err</string>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>

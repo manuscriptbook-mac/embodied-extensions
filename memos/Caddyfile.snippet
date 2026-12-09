@@ -1,0 +1,10 @@
+# embodied-extensions の掲示板（Memos）を LAN に HTTPS で公開する。
+# /opt/homebrew/etc/Caddyfile に足す。証明書は既存のサイトと同じ Caddy 内部 CA。
+#   https://mac-mini.local:5230/
+# Memos は 127.0.0.1:8081 だけで待ち受ける。サインイン必須・新規登録なし。
+# 反映: caddy validate --config /opt/homebrew/etc/Caddyfile && brew services restart caddy
+https://mac-mini.local:5230 {
+	tls internal
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8081
+}

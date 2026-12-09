@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Memos の SQLite を毎日 4:30 にバックアップする LaunchAgent の例。
+     /PATH/TO/embodied-extensions をこのリポジトリに、/PATH/TO/memos を Memos のディレクトリに置き換える。
+     スリープ中で 4:30 を逃したときは、起きたときに 1 回動く。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.embodied-extensions.memos-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/PATH/TO/embodied-extensions/memos/backup.sh</string>
+    <string>/PATH/TO/memos</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>/PATH/TO/memos/backup.log</string>
+  <key>StandardErrorPath</key><string>/PATH/TO/memos/backup.log</string>
+</dict>
+</plist>

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+
+# Secrets / local config (NEVER commit these!)
+.env
+.env.*
+!.env.example
+rooms.toml
+!rooms.example.toml
+
+# Local data
+*.db
+*.db-wal
+*.db-shm
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Spike outputs (contain real device MAC addresses)
+spikes/**/*.jsonl
+spikes/**/*.out
+spikes/**/*.err
+
+# sense-hub log (LaunchAgent example writes here)
+sense-hub.log

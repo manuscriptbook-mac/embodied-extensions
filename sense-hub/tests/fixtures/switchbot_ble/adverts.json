@@ -1,0 +1,158 @@
+{
+  "_meta": {
+    "source": "2026-12-07 に手元の実機から受信した SwitchBot の BLE 広告",
+    "anonymized": "manufacturer data の先頭 6 バイト（MAC アドレス）を aa:bb:cc:00:00:NN に置き換えた。CoreBluetooth の ID は含めない",
+    "fields": {
+      "mfr_0969": "manufacturer data（会社 ID 0x0969 の後ろ）の hex",
+      "svc_fd3d": "service data（UUID 0xFD3D）の hex。スキャン応答を受け取る前は null",
+      "expected": "デコード結果。センサーでない機器と、機種がまだ分からない（svc_fd3d が null の）広告は null"
+    },
+    "spec": {
+      "meter": "https://github.com/OpenWonderLabs/SwitchBotAPI-BLE/blob/latest/devicetypes/meter.md",
+      "hub2": "公式仕様なし。非公式オフセット（Byte 12 下位 5 bit が照度レベル、13〜15 が温湿度）。照度レベルは SwitchBot アプリの表示と一致を確認"
+    },
+    "not_covered": "氷点下の温度（符号ビット）、Meter Pro CO2、Hub 3 は実機の記録がない"
+  },
+  "cases": [
+    {
+      "device": "hub2",
+      "case": "mfr_only_before_scan_response",
+      "mfr_0969": "aabbcc00000100ff6b16a71d8a04954300",
+      "svc_fd3d": null,
+      "expected": null
+    },
+    {
+      "device": "hub2",
+      "case": "real_1",
+      "mfr_0969": "aabbcc00000100ff6b16a71d8a04954300",
+      "svc_fd3d": "7600",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:01",
+        "temp": 21.4,
+        "hum": 67,
+        "light": 10
+      }
+    },
+    {
+      "device": "hub2",
+      "case": "real_2",
+      "mfr_0969": "aabbcc00000100ff6b16a9308a02954200",
+      "svc_fd3d": "7600",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:01",
+        "temp": 21.2,
+        "hum": 66,
+        "light": 10
+      }
+    },
+    {
+      "device": "meter_pro",
+      "case": "mfr_only_before_scan_response",
+      "mfr_0969": "aabbcc0000068a4f0795400023",
+      "svc_fd3d": null,
+      "expected": null
+    },
+    {
+      "device": "meter_pro",
+      "case": "real_1",
+      "mfr_0969": "aabbcc0000068a4f0795400023",
+      "svc_fd3d": "34004f",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:06",
+        "temp": 21.7,
+        "hum": 64,
+        "batt": 79
+      }
+    },
+    {
+      "device": "meter_pro",
+      "case": "real_2",
+      "mfr_0969": "aabbcc0000068b4f0995400023",
+      "svc_fd3d": "34004f",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:06",
+        "temp": 21.9,
+        "hum": 64,
+        "batt": 79
+      }
+    },
+    {
+      "device": "meter_pro",
+      "case": "real_3",
+      "mfr_0969": "aabbcc0000068c4f0196400023",
+      "svc_fd3d": "34004f",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:06",
+        "temp": 22.1,
+        "hum": 64,
+        "batt": 79
+      }
+    },
+    {
+      "device": "meter_plus",
+      "case": "mfr_only_before_scan_response",
+      "mfr_0969": "aabbcc0000083003079533",
+      "svc_fd3d": null,
+      "expected": null
+    },
+    {
+      "device": "meter_plus",
+      "case": "real_1",
+      "mfr_0969": "aabbcc0000083003079533",
+      "svc_fd3d": "690057079533",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:08",
+        "temp": 21.7,
+        "hum": 51,
+        "batt": 87
+      }
+    },
+    {
+      "device": "outdoor_meter",
+      "case": "mfr_only_before_scan_response",
+      "mfr_0969": "aabbcc0000098b0a038c5e00",
+      "svc_fd3d": null,
+      "expected": null
+    },
+    {
+      "device": "outdoor_meter",
+      "case": "real_1",
+      "mfr_0969": "aabbcc0000098b0a038c5e00",
+      "svc_fd3d": "778044",
+      "expected": {
+        "mac": "aa:bb:cc:00:00:09",
+        "temp": 12.3,
+        "hum": 94,
+        "batt": 68
+      }
+    },
+    {
+      "device": "keypad_vision",
+      "case": "not_a_sensor",
+      "mfr_0969": "aabbcc0000071243000000000000",
+      "svc_fd3d": "00004300110378",
+      "expected": null
+    },
+    {
+      "device": "lock_ultra",
+      "case": "not_a_sensor",
+      "mfr_0969": "aabbcc0000041181002bb0008000",
+      "svc_fd3d": "00802b0010a5b8",
+      "expected": null
+    },
+    {
+      "device": "plug_mini_jp",
+      "case": "not_a_sensor",
+      "mfr_0969": "aabbcc000002c40012380000",
+      "svc_fd3d": "6a0064",
+      "expected": null
+    },
+    {
+      "device": "unknown_0x6d",
+      "case": "not_a_sensor",
+      "mfr_0969": "aabbcc00000300ff6b16a71b",
+      "svc_fd3d": "6d00",
+      "expected": null
+    }
+  ]
+}

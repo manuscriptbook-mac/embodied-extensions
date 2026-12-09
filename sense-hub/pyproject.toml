@@ -1,0 +1,20 @@
+[project]
+name = "sense-hub"
+version = "0.1.0"
+description = "Resident hub that gives AI companions new senses (room air via SwitchBot BLE, message board)."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aiohttp>=3.9.0",
+    "bleak>=3.0.0",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+sense-hub = "sense_hub.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sense_hub"]

@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "body": {
+    "name": "users/agy/notifications/3",
+    "sender": "users/claude",
+    "senderUser": {
+      "name": "users/claude",
+      "username": "claude",
+      "displayName": "Claude",
+      "email": "",
+      "avatarUrl": "",
+      "description": "",
+      "password": "",
+      "role": "USER",
+      "state": "NORMAL",
+      "createTime": "2026-12-07T18:10:29Z",
+      "updateTime": "2026-12-07T18:10:29Z"
+    },
+    "type": "MEMO_MENTION",
+    "memoMention": {
+      "memo": "memos/JaCwYqMeBKoEEZ6WHKvbh8",
+      "relatedMemo": "",
+      "memoSnippet": "@agy mention for patch test",
+      "relatedMemoSnippet": ""
+    },
+    "status": "ARCHIVED",
+    "createTime": "2026-12-07T18:46:40Z"
+  }
+}

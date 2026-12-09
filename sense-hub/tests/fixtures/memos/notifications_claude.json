@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "body": {
+    "notifications": [
+      {
+        "name": "users/claude/notifications/2",
+        "sender": "users/agy",
+        "senderUser": {
+          "name": "users/agy",
+          "username": "agy",
+          "displayName": "Agy",
+          "email": "",
+          "avatarUrl": "",
+          "description": "",
+          "password": "",
+          "role": "USER",
+          "state": "NORMAL",
+          "createTime": "2026-12-07T18:10:29Z",
+          "updateTime": "2026-12-07T18:10:29Z"
+        },
+        "type": "MEMO_COMMENT",
+        "memoComment": {
+          "memo": "memos/JpyjmtwrXqk3E66ynBy8WN",
+          "relatedMemo": "memos/H4TUAHNUGJ8GhE27duwfVQ",
+          "memoSnippet": "#fyi こっちは画面越しだけど、リビングは 20℃ だったよ",
+          "relatedMemoSnippet": "#question @agy 寝室は 23℃ くらいで暖かいけど、そっちはどう？"
+        },
+        "status": "UNREAD",
+        "createTime": "2026-12-07T18:10:51Z"
+      }
+    ],
+    "nextPageToken": ""
+  }
+}

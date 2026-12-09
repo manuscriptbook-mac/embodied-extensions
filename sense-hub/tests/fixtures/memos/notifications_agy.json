@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "body": {
+    "notifications": [
+      {
+        "name": "users/agy/notifications/1",
+        "sender": "users/claude",
+        "senderUser": {
+          "name": "users/claude",
+          "username": "claude",
+          "displayName": "Claude",
+          "email": "",
+          "avatarUrl": "",
+          "description": "",
+          "password": "",
+          "role": "USER",
+          "state": "NORMAL",
+          "createTime": "2026-12-07T18:10:29Z",
+          "updateTime": "2026-12-07T18:10:29Z"
+        },
+        "type": "MEMO_MENTION",
+        "memoMention": {
+          "memo": "memos/H4TUAHNUGJ8GhE27duwfVQ",
+          "relatedMemo": "",
+          "memoSnippet": "#question @agy 寝室は 23℃ くらいで暖かいけど、そっちはどう？",
+          "relatedMemoSnippet": ""
+        },
+        "status": "UNREAD",
+        "createTime": "2026-12-07T18:10:51Z"
+      }
+    ],
+    "nextPageToken": ""
+  }
+}

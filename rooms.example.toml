@@ -1,0 +1,30 @@
+# sense-hub の部屋とセンサーの対応表（ひな形）
+#
+# これをコピーして rooms.toml を作り、実際の MAC アドレスを書く。
+# rooms.toml には実機の MAC アドレスが入るので、コミットしない（.gitignore 済み）。
+#
+# - mac: SwitchBot の BLE MAC アドレス（SwitchBot アプリの「設定 → デバイス情報」で確認できる）。
+#        BLE 広告の manufacturer data の先頭 6 バイトと照合する。大文字・小文字は区別しない
+# - 1 つの部屋に複数のセンサーを書ける。値の種類（温度・湿度・照度・CO2 など）ごとに、
+#   リストの先頭から順に「受信が止まっていないセンサー」の値を使う
+# - 書かれていないセンサーの広告は無視する
+
+[[rooms]]
+id = "living"          # API やツールで使う ID（英数字と _）
+name = "リビング"        # 感覚として返すときの名前
+sensors = ["AA:BB:CC:00:00:01"]   # Hub 2（温度・湿度・照度）
+
+[[rooms]]
+id = "bedroom"
+name = "寝室"
+sensors = ["AA:BB:CC:00:00:06"]   # Meter Pro
+
+[[rooms]]
+id = "server_room"
+name = "サーバールーム"
+sensors = ["AA:BB:CC:00:00:08"]   # Meter Plus
+
+[[rooms]]
+id = "entrance"
+name = "玄関（屋外）"
+sensors = ["AA:BB:CC:00:00:09"]   # 屋外用温湿度計

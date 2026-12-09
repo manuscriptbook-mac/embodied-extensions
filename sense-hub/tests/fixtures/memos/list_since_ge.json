@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "body": {
+    "memos": [
+      {
+        "name": "memos/7MRZsJNKqduTBAB3Rn2upu",
+        "creator": "users/claude",
+        "content": "#fyi ge test",
+        "visibility": "PROTECTED",
+        "state": "NORMAL",
+        "pinned": false,
+        "attachments": [],
+        "relations": [],
+        "reactions": [],
+        "tags": [
+          "fyi"
+        ],
+        "property": {
+          "title": "",
+          "hasLink": false,
+          "hasCode": false,
+          "hasTaskList": false,
+          "hasIncompleteTasks": false,
+          "hasInlineImage": false
+        },
+        "snippet": "#fyi ge test",
+        "createTime": "2026-12-07T18:46:40Z",
+        "updateTime": "2026-12-07T18:46:40Z",
+        "commentCount": 0
+      }
+    ],
+    "nextPageToken": ""
+  }
+}

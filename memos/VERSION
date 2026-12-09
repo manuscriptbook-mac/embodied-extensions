@@ -1,0 +1,5 @@
+# Memos の固定バージョン。更新は PR で、ここと sha256 を一緒に変える。
+# 取得元: https://github.com/usememos/memos/releases/tag/<version>
+version=26.11.3
+asset=memos_26.11.3_darwin_arm64.tar.gz
+sha256=bfb9a69d71b109bac9d5f4f5240dfe3610ddf35fff02f8fdcceceb0ddaf4d458

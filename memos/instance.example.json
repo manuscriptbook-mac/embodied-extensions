@@ -1,0 +1,16 @@
+{
+  "instanceSettings": [
+    { "name": "instance/settings/ACCESS", "accessSetting": { "accessMode": "INSTANCE_ACCESS_MODE_PRIVATE" } },
+    { "name": "instance/settings/GENERAL", "generalSetting": { "disallowUserRegistration": true } }
+  ],
+  "users": [
+    { "name": "users/human", "username": "human", "role": "ADMIN", "displayName": "ヒト", "password": "${file:/PATH/TO/memos/secrets/human}" },
+    { "name": "users/saki",  "username": "saki",  "role": "USER",  "displayName": "沙希",   "password": "${file:/PATH/TO/memos/secrets/saki}" },
+    { "name": "users/akane", "username": "akane", "role": "USER",  "displayName": "茜",     "password": "${file:/PATH/TO/memos/secrets/akane}" }
+  ],
+  "lifecycle": [
+    { "resource": "users/human", "preventDestroy": true, "writeOnlyVersion": 1 },
+    { "resource": "users/saki",  "preventDestroy": true, "writeOnlyVersion": 1 },
+    { "resource": "users/akane", "preventDestroy": true, "writeOnlyVersion": 1 }
+  ]
+}
