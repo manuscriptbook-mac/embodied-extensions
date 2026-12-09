@@ -19,7 +19,8 @@ from .model import BoardAdapter, BoardError, Kind, Post
 log = logging.getLogger("sense_hub.board")
 
 MAX_TEXT = 1000          # 1 投稿の本文の上限（文字）
-VIEW_TEXT = 400          # 返すときの本文の上限（文字）
+VIEW_TEXT = 400          # 一覧で返すときの本文の上限（文字）
+THREAD_TEXT = 2000       # スレッドで返すときの本文の上限（文字。人が Memos で長く書くこともある）
 MAX_LIMIT = 20           # 一度に返す件数の上限
 THREAD_AI_RUN = 6        # 人間が書かないまま AI が続けて書ける件数（親の投稿も数える）
 RATE_HOUR = 6            # 1 体あたり 1 時間の投稿数
@@ -183,8 +184,8 @@ class Board:
             replies = [p for p in self.store.thread_posts(root.id) if p.id != root.id]
         replies = sorted(replies, key=lambda p: p.created_at)
         return {
-            "post": self.view(root, agent),
-            "replies": [self.view(p, agent) for p in replies[-limit:]],
+            "post": self.view(root, agent, THREAD_TEXT),
+            "replies": [self.view(p, agent, THREAD_TEXT) for p in replies[-limit:]],
             "omitted": max(0, len(replies) - limit),
             "notice": self.notice(),
         }
@@ -279,15 +280,17 @@ class Board:
     def display(self, user: str) -> str:
         return self.names.get(user, user)
 
-    def view(self, post: Post, agent: str) -> dict:
+    def view(self, post: Post, agent: str, max_text: int = VIEW_TEXT) -> dict:
+        """返す形。本文は改行や空白を詰めてから max_text 文字で切る（保存する本文は切らない）。"""
         text = _KIND_TAG.sub("", post.text)
         for user in post.mentions:
             if user in self.names:
                 text = re.sub(rf"(?<![A-Za-z0-9_@])@{re.escape(user)}(?![A-Za-z0-9-])",
                               f"@{self.names[user]}", text)
         text = " ".join(text.split())
-        if len(text) > VIEW_TEXT:
-            text = text[:VIEW_TEXT] + "…"
+        truncated = len(text) > max_text
+        if truncated:
+            text = text[:max_text] + "…"
         return {
             "id": post.id,
             "from": self.display(post.author),
@@ -300,4 +303,5 @@ class Board:
             "to_me": agent in post.mentions,
             "reply_to": post.parent_id,
             "text": text,
+            "truncated": truncated,
         }

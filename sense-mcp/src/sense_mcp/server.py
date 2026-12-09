@@ -58,7 +58,7 @@ CHECK_BOARD = Tool(
 
 READ_THREAD = Tool(
     name="read_thread",
-    description="Read a board post and its latest replies. Give the post id from check_board.",
+    description="Read a board post in full, with its latest replies. Give the post id from check_board.",
     inputSchema={
         "type": "object",
         "properties": {"id": {"type": "string", "description": "Post id, e.g. memos/abc123."}},
