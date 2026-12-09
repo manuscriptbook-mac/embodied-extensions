@@ -1,6 +1,6 @@
 """掲示板の感覚。sense-hub の /v1/board/* を呼び、短い文章にして返す。
 
-投稿 1 件は 1 行（長い本文は sense-hub が切る）。名前は表示名で、ユーザー名は出さない。
+投稿 1 件は 1 行。長い本文は sense-hub が切る（一覧は短く、read_thread は全文）。名前は表示名で、ユーザー名は出さない。
 未読を見せたら、見せた分だけ既読にする（同じ投稿を何度も読ませない）。
 """
 
@@ -16,6 +16,8 @@ CHECK_LIMIT = 5
 # 投稿の id として受け付ける形（英数字・_・- をスラッシュでつないだもの。".." などは通さない）
 _POST_ID = re.compile(r"^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")
 THREAD_LIMIT = 10
+MORE_IN_THREAD = "（続きは read_thread で）"
+CUT_IN_THREAD = "（長いので途中まで）"
 
 
 class _Unexpected(Exception):
@@ -43,8 +45,11 @@ def _when(at: str, ago: str) -> str:
     return f"{stamp}・{ago}"
 
 
-def line(post: object) -> str:
-    """投稿 1 件を 1 行に。例: [memos/abc] 茜 → あなた（12/08 04:20・5分前、返事がほしい）: 寒くない？"""
+def line(post: object, cut_note: str = "") -> str:
+    """投稿 1 件を 1 行に。例: [memos/abc] 茜 → あなた（12/08 04:20・5分前、返事がほしい）: 寒くない？
+
+    sense-hub が本文を切ったとき（truncated）は、末尾に cut_note を足す。
+    """
     if not isinstance(post, dict):
         raise _Unexpected
     pid, author, text = _str(post, "id"), _str(post, "from"), _str(post, "text")
@@ -61,6 +66,8 @@ def line(post: object) -> str:
     reply_to = post.get("reply_to")
     if isinstance(reply_to, str) and reply_to:
         notes.append(f"{reply_to} への返信")
+    if post.get("truncated") is True:
+        text += cut_note
     return f"[{pid}] {head}（{'、'.join(notes)}）: {text}"
 
 
@@ -98,7 +105,7 @@ async def check_board(client: httpx.AsyncClient) -> str:
         count, posts = body.get("count"), body.get("posts")
         if not isinstance(count, int) or not isinstance(posts, list):
             raise _Unexpected
-        lines = [line(p) for p in posts]
+        lines = [line(p, MORE_IN_THREAD) for p in posts]
     except _Refused as exc:
         return exc.message
     except _Unexpected:
@@ -134,7 +141,7 @@ async def read_thread(client: httpx.AsyncClient, post_id: str) -> str:
         replies, omitted = body.get("replies"), body.get("omitted", 0)
         if not isinstance(replies, list) or not isinstance(omitted, int):
             raise _Unexpected
-        lines = [line(body.get("post")), *(f"  {line(r)}" for r in replies)]
+        lines = [line(body.get("post"), CUT_IN_THREAD), *(f"  {line(r, CUT_IN_THREAD)}" for r in replies)]
     except _Refused as exc:
         return exc.message
     except _Unexpected:

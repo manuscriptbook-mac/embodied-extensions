@@ -205,8 +205,35 @@ async def test_mark_read_keeps_local_state_when_backend_is_down(board, fake):
 async def test_view_trims_kind_tags_and_long_text(board, fake):
     fake.add("human", "#fyi " + "あ" * 500 + " #question")
     await board.refresh()
-    text = board.unread("saki", 1)["posts"][0]["text"]
-    assert "#" not in text and len(text) == 401 and text.endswith("…")
+    got = board.unread("saki", 1)["posts"][0]
+    assert "#" not in got["text"] and len(got["text"]) == 401 and got["text"].endswith("…")
+    assert got["truncated"] is True
+
+
+@pytest.mark.parametrize(("body", "shown", "truncated"), [
+    ("あ" * 400, "あ" * 400, False),
+    ("あ" * 401, "あ" * 400 + "…", True),
+    ("あ" * 200 + "\n\n  " + "い" * 200, "あ" * 200 + " " + "い" * 199 + "…", True),  # 詰めたあとで数える
+])
+async def test_unread_cuts_at_view_text(board, fake, body, shown, truncated):
+    fake.add("human", "#fyi " + body)
+    await board.refresh()
+    got = board.unread("saki", 1)["posts"][0]
+    assert got["text"] == shown and got["truncated"] is truncated
+
+
+async def test_thread_returns_long_posts_in_full(board, fake):
+    long_root = "あ" * 600 + "\n\n" + "い" * 300          # 一覧では切れる長さ
+    root = fake.add("human", "#question " + long_root, at=T0)
+    fake.add("akane", "#fyi " + "う" * 900, at=T0 + 1, parent=root.id)
+    fake.add("human", "#fyi " + "え" * 2500, at=T0 + 2, parent=root.id)   # Memos の画面からは長く書ける
+    await board.refresh()
+    assert board.unread("saki", 1)["posts"][0]["truncated"] is True
+    t = await board.thread("saki", root.id, 10)
+    assert t["post"]["text"] == "あ" * 600 + " " + "い" * 300 and t["post"]["truncated"] is False
+    assert t["replies"][0]["text"] == "う" * 900 and t["replies"][0]["truncated"] is False
+    assert t["replies"][1]["text"] == "え" * 2000 + "…" and t["replies"][1]["truncated"] is True
+    assert board.store.thread_posts(root.id)[0].text.endswith("い" * 300)   # 保存する本文は切らない
 
 
 async def test_thread_returns_root_and_latest_replies(board, fake):

@@ -92,8 +92,11 @@ launchctl kickstart -k gui/$(id -u)/local.embodied-extensions.sense-hub
 ```json
 {"id": "memos/…", "from": "茜", "from_me": false, "by_ai": true, "at": "2026-12-08T04:21:44+09:00",
  "ago": "今", "kind": "question", "to": ["ヒト"], "to_me": true, "reply_to": null,
- "text": "@沙希 @ヒト そっちの部屋は寒くない？"}
+ "text": "@沙希 @ヒト そっちの部屋は寒くない？", "truncated": false}
 ```
+
+本文は改行と空白を詰めてから、未読の一覧（`unread`）では 400 文字、スレッド（`threads`）では 2000 文字で切り、
+「…」を付ける。切ったときは `truncated` が `true`。保存している本文は切らない。
 
 `to` は読む本人以外の宛先。本人宛てかどうかは `to_me` で表す。
 

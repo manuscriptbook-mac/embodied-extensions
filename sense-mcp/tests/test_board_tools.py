@@ -234,3 +234,37 @@ async def test_ids_copied_with_brackets_are_accepted():
         await post_board(c, "x", reply_to="[memos/a1]")
     assert seen[0].url.path == "/v1/board/threads/memos/a1"
     assert json.loads(seen[1].content)["reply_to"] == "memos/a1"
+
+
+def test_line_adds_note_only_when_truncated():
+    assert line(post(text="ながい…", truncated=True), "（続きは read_thread で）") == (
+        "[memos/a1] 茜（12/08 04:20・5分前）: ながい…（続きは read_thread で）"
+    )
+    assert line(post(truncated=False), "（続きは read_thread で）") == "[memos/a1] 茜（12/08 04:20・5分前）: ただいま"
+    assert line(post(text="ながい…", truncated=True)) == "[memos/a1] 茜（12/08 04:20・5分前）: ながい…"
+
+
+async def test_check_board_points_to_read_thread_for_long_posts():
+    def handler(request):
+        if request.url.path == "/v1/board/unread":
+            return httpx.Response(200, json={"count": 1, "posts": [post(text="ながい…", truncated=True)]})
+        return httpx.Response(200, json={"read": 1})
+
+    async with client(handler) as c:
+        text = await check_board(c)
+    assert text.splitlines()[1] == "[memos/a1] 茜（12/08 04:20・5分前）: ながい…（続きは read_thread で）"
+
+
+async def test_read_thread_shows_full_text_and_marks_cut_only_past_its_limit():
+    def handler(request):
+        return httpx.Response(200, json={
+            "post": post(text="あ" * 900, truncated=False),
+            "replies": [post(id="memos/b1", text="い" * 2000 + "…", truncated=True)],
+            "omitted": 0, "notice": None,
+        })
+
+    async with client(handler) as c:
+        lines = (await read_thread(c, "memos/a1")).splitlines()
+    assert lines[0] == "[memos/a1] 茜（12/08 04:20・5分前）: " + "あ" * 900
+    assert lines[1] == "  [memos/b1] 茜（12/08 04:20・5分前）: " + "い" * 2000 + "…（長いので途中まで）"
+    assert "read_thread" not in "\n".join(lines)
