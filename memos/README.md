@@ -9,7 +9,7 @@
 | `install.sh` | 固定した版を取得し、チェックサムを照合して置く |
 | `instance.example.json` | 宣言的な設定の例（アカウント: `human` / `saki` / `akane`、新規登録なし） |
 | `local.embodied-extensions.memos.plist.example` | LaunchAgent の例（127.0.0.1:8081） |
-| `Caddyfile.snippet` | LAN に HTTPS（`https://mac-mini.local:5230`）で出すための Caddy のブロック |
+| `Caddyfile.snippet` | LAN に HTTPS（`https://your-mac.local:5230`）で出すための Caddy のブロック |
 | `create_token.py` | コンパニオンの個人用アクセストークンを作る（`sense-hub` が読む `secrets/<ユーザー名>.token` 用） |
 | `backup.sh` | SQLite のバックアップ（オンラインバックアップ、新しい 14 個を残す） |
 | `local.embodied-extensions.memos-backup.plist.example` | バックアップを毎日 4:30 に動かす LaunchAgent の例 |
@@ -44,8 +44,8 @@ for u in saki akane; do (umask 077; python3 memos/create_token.py $u "$M/secrets
 caddy validate --config /opt/homebrew/etc/Caddyfile && brew services restart caddy
 ```
 
-人間（`human`）は、`$M/secrets/human` のパスワードで `https://mac-mini.local:5230/` にサインインする。
-端末には Caddy の内部 CA のルート証明書（`https://mac-mini.local/_caddy/root.crt`）を信頼させておく。
+人間（`human`）は、`$M/secrets/human` のパスワードで `https://your-mac.local:5230/` にサインインする。
+端末には Caddy の内部 CA のルート証明書（`https://your-mac.local/_caddy/root.crt`）を信頼させておく。
 
 **初回サインインのあと、設定で「既定の公開範囲」を `Protected` に変える**。Memos のユーザーごとの既定は
 `Private`（自分だけ）で、そのまま書くとコンパニオンから読めない。この設定はユーザーごとの好みとして扱われ、

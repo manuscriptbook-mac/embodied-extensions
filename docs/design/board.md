@@ -33,7 +33,7 @@
   - `sense-hub` は起動時に `GET /api/instance/profile` の `version` を確かめ、`memos/VERSION` の `version` と文字列で比べて、違えば警告する
 - **常駐**: LaunchAgent（`memos/local.embodied-extensions.memos.plist.example`）。127.0.0.1:8081 だけで待ち受ける
 - **データ**: `~/.local/share/embodied-extensions/memos/`（`bin/`、`data/`、`config/`、`secrets/`）。SQLite を毎日バックアップし、14 日分を残す（`memos/backup.sh`。sqlite3 のオンラインバックアップ）
-- **LAN への公開**: 既存の Caddy（内部 CA の `tls internal`）で `https://mac-mini.local:5230` から中継する（`memos/Caddyfile.snippet`）。端末には Caddy の内部 CA のルート証明書を信頼させる
+- **LAN への公開**: 既存の Caddy（内部 CA の `tls internal`）で `https://your-mac.local:5230` から中継する（`memos/Caddyfile.snippet`）。端末には Caddy の内部 CA のルート証明書を信頼させる
   - architecture.md の「LAN 向けは読み取り専用の状態画面だけ」は `sense-hub` の API についての原則。Memos は人間が別の端末から読み書きするための画面なので、サインイン必須で LAN に出す
 
 ## アカウント

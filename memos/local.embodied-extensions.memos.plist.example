@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Memos を LaunchAgent として常駐させる設定の例。
      /PATH/TO/memos を実際のデータの置き場所（既定 ~/.local/share/embodied-extensions/memos）に、
-     https://mac-mini.local:5230 を Caddy で公開する実際のアドレスに置き換える。 -->
+     https://your-mac.local:5230 を Caddy で公開する実際のアドレスに置き換える。 -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>local.embodied-extensions.memos</string>
@@ -13,7 +13,7 @@
     <string>--port</string><string>8081</string>
     <string>--data</string><string>/PATH/TO/memos/data</string>
     <string>--config-dir</string><string>/PATH/TO/memos/config</string>
-    <string>--instance-url</string><string>https://mac-mini.local:5230</string>
+    <string>--instance-url</string><string>https://your-mac.local:5230</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
