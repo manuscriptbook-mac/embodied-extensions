@@ -5,33 +5,24 @@ MCP の設定は [`sense-mcp/README.md`](../../sense-mcp/README.md) を見てく
 
 ## パッチ（`patches/`）
 
-本体の git が管理しているファイルへの変更です。上位で直るまでの間、手元に当てておきます。
-当てる本体のコミットは `patches/BASE` にあります。
+本体の git が管理しているファイルへの変更です。当てる本体のコミットは `patches/BASE` にあります。
+どちらのパッチも `BASE` に単独で当たります。0001 は 0002 より先に当ててください。
 
-| パッチ | 中身 | 上位 |
+| パッチ | 種類 | 中身 |
 |---|---|---|
-| `0001-desire-system-fix-set-point-timestamps-partial-satisfaction.patch` | `identity_coherence` のセットポイントを 0.9 から 0.3 に直す（`desire_updater.py` と `individual-kernel-mcp` の `allostasis.py`） | [lifemate-ai/embodied-agy#2](https://github.com/lifemate-ai/embodied-agy/issues/2) |
-| 〃 | タイムゾーンのない記憶の時刻を、`DESIRE_TIMEZONE` の現地時刻として読む。最新の充足記録を、文字列の並びではなく、解釈した時刻で選ぶ | [lifemate-ai/embodied-agy#3](https://github.com/lifemate-ai/embodied-agy/issues/3) |
-| 〃 | `satisfy_desire` の `partially_satisfied` で、証拠を `partial_keywords` として記録する。`check_rooms` の部分充足（`senses.md`）で使う | 上位には未提案 |
-
-三つの変更が同じファイルにまたがるので、一つのパッチにまとめています。上位で一部だけ直ったら、パッチを作り直してください。
+| `0001-desire-system-fix-identity_coherence-set-point-and-t.patch` | 上位の不具合の修正。上位で直ったら外す | `identity_coherence` のセットポイントを 0.9 から 0.3 に直す（`desire_updater.py` と `individual-kernel-mcp` の `allostasis.py`。[lifemate-ai/embodied-agy#2](https://github.com/lifemate-ai/embodied-agy/issues/2)）。タイムゾーンのない記憶の時刻を `DESIRE_TIMEZONE` の現地時刻として読み、最新の充足記録を解釈した時刻で選ぶ。テストを `.env` から切り離す（[lifemate-ai/embodied-agy#3](https://github.com/lifemate-ai/embodied-agy/issues/3)） |
+| `0002-desire-system-record-partial-satisfaction-for-embodi.patch` | embodied-extensions のための改造。当て続ける | `satisfy_desire` を `partially_satisfied` で呼んだとき、`partial_keywords` で証拠を記録する。そうすると欲求は 0 まで下がらず、`DESIRE_PARTIAL_SATISFACTION_FLOOR` までしか下がらない。`check_rooms` で部屋の空気や外の気温を確かめたとき（`observe_room` / `look_outside`）に使う |
 
 当てる・戻す（本体のリポジトリの直下で）:
 
 ```bash
 P=../embodied-extensions/integration/embodied-claude/patches
-git apply --check $P/0001-*.patch && git apply $P/0001-*.patch   # 当てる（コミットはしない）
-git apply -R $P/0001-*.patch                                    # 戻す
+git apply $P/0001-*.patch $P/0002-*.patch   # 当てる（コミットはしない）
+git apply -R $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
 ```
 
-上位で直ったら、戻してから上位を取り込みます（`git apply -R` → `git pull`）。
-手元の変更からパッチを作り直すときは、本体の index とブランチに触れずに書き出します。
-
-```bash
-cp .git/index /tmp/idx && GIT_INDEX_FILE=/tmp/idx git add -A desire-system consciousness-mcp
-C=$(git commit-tree $(GIT_INDEX_FILE=/tmp/idx git write-tree) -p HEAD -m "...")
-git format-patch -1 $C --stdout > $P/0001-....patch && git rev-parse HEAD > $P/BASE
-```
+上位で #2 と #3 が直ったら、両方戻してから上位を取り込み（`git pull`）、0002 だけを当て直します。
+0002 が当たらなくなったら、新しい上位に合わせて作り直し、`BASE` を更新してください。
 
 ## 「誰かと話したい」欲求（#9）
 

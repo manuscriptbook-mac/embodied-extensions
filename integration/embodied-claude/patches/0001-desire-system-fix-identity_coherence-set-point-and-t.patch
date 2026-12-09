@@ -1,39 +1,33 @@
-From 4065a76ccec801411972c55e6067771d31c02631 Mon Sep 17 00:00:00 2001
+From 8d9b3efd2aeffd38807f5d173eb204806751457b Mon Sep 17 00:00:00 2001
 From: manuscriptbook-mac
  <364551232+manuscriptbook-mac@users.noreply.github.com>
-Date: Thu, 10 Dec 2026 06:23:32 +0900
-Subject: [PATCH] desire-system: fix set point and timestamps, record partial
- satisfaction
+Date: Thu, 10 Dec 2026 06:29:06 +0900
+Subject: [PATCH 1/2] desire-system: fix identity_coherence set point and
+ timezone-less timestamps
 
 Local fixes kept until upstream resolves them.
 
 - identity_coherence set point 0.9 -> 0.3 (lifemate-ai/embodied-agy#2),
   also in the allostasis DEFAULT_DESIRE_SPECS
 - read timezone-less memory timestamps as DESIRE_TIMEZONE local time and
-  pick the latest satisfaction by parsed time, not by string order
-  (lifemate-ai/embodied-agy#3)
-- satisfy_desire with partially_satisfied records evidence through
-  partial_keywords (build_satisfaction_evidence); used by embodied-extensions
-  check_rooms (observe_room / look_outside)
+  pick the latest satisfaction by parsed time, not by string order;
+  isolate tests from the repository .env (lifemate-ai/embodied-agy#3)
 ---
- .../kernel-mcp/src/kernel_mcp/allostasis.py   |   5 +-
- .../kernel-mcp/tests/test_allostasis.py       |   6 +-
- desire-system/backend.py                      |  65 ++++++-
- desire-system/desire_updater.py               | 103 ++++++-----
- desire-system/server.py                       |  17 +-
- desire-system/tests/conftest.py               |  17 ++
- desire-system/tests/test_homeostasis.py       |  21 ++-
- .../tests/test_partial_satisfaction.py        | 174 ++++++++++++++++++
- desire-system/tests/test_timestamps.py        |  63 +++++++
- 9 files changed, 402 insertions(+), 69 deletions(-)
+ .../src/individual_kernel_mcp/allostasis.py   |  5 +-
+ .../tests/test_allostasis.py                  |  6 +-
+ desire-system/backend.py                      | 65 ++++++++++++++++---
+ desire-system/desire_updater.py               | 58 ++++-------------
+ desire-system/tests/conftest.py               | 17 +++++
+ desire-system/tests/test_homeostasis.py       | 21 ++++--
+ desire-system/tests/test_timestamps.py        | 63 ++++++++++++++++++
+ 7 files changed, 171 insertions(+), 64 deletions(-)
  create mode 100644 desire-system/tests/conftest.py
- create mode 100644 desire-system/tests/test_partial_satisfaction.py
  create mode 100644 desire-system/tests/test_timestamps.py
 
-diff --git a/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py b/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
+diff --git a/consciousness-mcp/packages/individual-kernel-mcp/src/individual_kernel_mcp/allostasis.py b/consciousness-mcp/packages/individual-kernel-mcp/src/individual_kernel_mcp/allostasis.py
 index 631a862..ee34434 100644
---- a/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
-+++ b/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
+--- a/consciousness-mcp/packages/individual-kernel-mcp/src/individual_kernel_mcp/allostasis.py
++++ b/consciousness-mcp/packages/individual-kernel-mcp/src/individual_kernel_mcp/allostasis.py
 @@ -121,7 +121,10 @@ DEFAULT_DESIRE_SPECS: dict[str, DesireSpec] = {
      "browse_curiosity": DesireSpec(satisfaction_hours=2.0, set_point=0.3),
      "miss_companion": DesireSpec(satisfaction_hours=3.0, set_point=0.3),
@@ -46,10 +40,10 @@ index 631a862..ee34434 100644
      "cognitive_load": DesireSpec(satisfaction_hours=1.5, set_point=0.3),
  }
  
-diff --git a/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py b/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
-index bcd4b38..a7647fc 100644
---- a/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
-+++ b/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
+diff --git a/consciousness-mcp/packages/individual-kernel-mcp/tests/test_allostasis.py b/consciousness-mcp/packages/individual-kernel-mcp/tests/test_allostasis.py
+index 4abc5e3..a6573b5 100644
+--- a/consciousness-mcp/packages/individual-kernel-mcp/tests/test_allostasis.py
++++ b/consciousness-mcp/packages/individual-kernel-mcp/tests/test_allostasis.py
 @@ -145,16 +145,16 @@ class TestProjectDesires:
      def test_dominant_is_the_largest_discomfort(self) -> None:
          snapshot = {
@@ -71,7 +65,7 @@ index bcd4b38..a7647fc 100644
          projected = project_desires(snapshot, now=T0)
          assert projected.discomforts["identity_coherence"] == pytest.approx(0.0)
 diff --git a/desire-system/backend.py b/desire-system/backend.py
-index 73cdd51..f64b66a 100644
+index 835f946..5819767 100644
 --- a/desire-system/backend.py
 +++ b/desire-system/backend.py
 @@ -9,12 +9,56 @@ Chroma path available for users who have not completed the migration.
@@ -169,7 +163,7 @@ index 73cdd51..f64b66a 100644
 +        dt = dt.replace(tzinfo=resolve_timezone())
      return dt
 diff --git a/desire-system/desire_updater.py b/desire-system/desire_updater.py
-index 85a41bc..30cfae5 100644
+index ebb7ee2..979e6e0 100644
 --- a/desire-system/desire_updater.py
 +++ b/desire-system/desire_updater.py
 @@ -19,21 +19,23 @@ from __future__ import annotations
@@ -247,35 +241,7 @@ index 85a41bc..30cfae5 100644
  
  def _env_hour(name: str, default: int) -> int:
      raw = os.getenv(name, "").strip()
-@@ -155,6 +121,15 @@ class DesireConfig:
-     set_point: float            # 平衡値（ここが「心地よい」レベル）
-     keywords: list[str]         # ChromaDB検索キーワード
-     label: str                  # 日本語ラベル
-+    # 部分充足キーワード: 一致すると欲求は 0 ではなく PARTIAL_SATISFACTION_FLOOR まで下がる
-+    # （例: 温度センサーで外気を確かめた ≠ 目で外を見た）
-+    partial_keywords: list[str] = field(default_factory=list)
-+
-+
-+# 部分充足した直後の欲求レベル（そこから satisfaction_hours で 1.0 へ戻る）
-+PARTIAL_SATISFACTION_FLOOR = max(
-+    0.0, min(1.0, float(os.getenv("DESIRE_PARTIAL_SATISFACTION_FLOOR", "0.5")))
-+)
- 
- 
- DESIRE_CONFIGS: dict[str, DesireConfig] = {
-@@ -163,6 +138,7 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
-         set_point=0.3,
-         keywords=["外を見た", "空を見た", "夜景", "朝の空", "ベランダから見た", "窓から外を"],
-         label="外を見たい",
-+        partial_keywords=["外の空気を確かめた", "外の気温を確かめた", "外気を確かめた"],
-     ),
-     "browse_curiosity": DesireConfig(
-         satisfaction_hours=float(os.getenv("DESIRE_BROWSE_CURIOSITY_HOURS", "2.0")),
-@@ -184,10 +160,14 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
-         set_point=0.2,
-         keywords=["look_around", "部屋を観察した", "カメラで部屋を", "4方向"],
-         label="部屋を観察したい",
-+        partial_keywords=["部屋の空気を確かめた", "部屋の温度を確かめた"],
+@@ -187,7 +153,10 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
      ),
      "identity_coherence": DesireConfig(
          satisfaction_hours=float(os.getenv("DESIRE_IDENTITY_COHERENCE_HOURS", "1.0")),
@@ -287,55 +253,7 @@ index 85a41bc..30cfae5 100644
          keywords=[
              f"{SELF_NAME}として", f"{SELF_PRONOUN}は", f"自分が{SELF_NAME}",
              "記憶を引いた", "recallした", "思い出した",
-@@ -205,6 +185,33 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
-     ),
- }
- 
-+def build_satisfaction_evidence(
-+    desire_name: str, outcome: str, action_summary: str = ""
-+) -> str | None:
-+    """satisfy_desire で記録する証拠の本文を返す。記録しないときは None。
-+
-+    部分充足では、要約に完全充足キーワードが混ざると（例:「窓から外を見る代わりに…」）
-+    検索で完全充足と取り違えられるため、そのキーワードを要約から取り除く。
-+    """
-+    cfg = DESIRE_CONFIGS.get(desire_name)
-+    if cfg is None:
-+        return None
-+    if outcome == "satisfied":
-+        marker = cfg.keywords[0]
-+        summary = action_summary
-+    elif outcome == "partially_satisfied" and cfg.partial_keywords:
-+        marker = cfg.partial_keywords[0]
-+        summary = action_summary
-+        # 取り除いた結果、新たに一致が生まれることもあるので、なくなるまで繰り返す
-+        while any(kw in summary for kw in cfg.keywords):
-+            for kw in cfg.keywords:
-+                summary = summary.replace(kw, "")
-+        summary = summary.strip()
-+    else:
-+        return None
-+    return f"{marker}。{summary or marker}"
-+
-+
- # 後方互換: 旧モジュールが参照していた変数
- DESIRE_KEYWORDS: dict[str, list[str]] = {
-     name: cfg.keywords for name, cfg in DESIRE_CONFIGS.items()
-@@ -344,6 +351,13 @@ def compute_desires(
-     for desire_name, cfg in DESIRE_CONFIGS.items():
-         last_ts = get_latest_memory_timestamp(adapter, cfg.keywords)
-         level = calculate_desire_level(last_ts, cfg.satisfaction_hours, now)
-+        if cfg.partial_keywords:
-+            partial_ts = get_latest_memory_timestamp(adapter, cfg.partial_keywords)
-+            if partial_ts is not None:
-+                partial_level = PARTIAL_SATISFACTION_FLOOR + (
-+                    1.0 - PARTIAL_SATISFACTION_FLOOR
-+                ) * calculate_desire_level(partial_ts, cfg.satisfaction_hours, now)
-+                level = min(level, partial_level)
-         desires[desire_name] = round(level, 3)
- 
-         # アロスタシス: 時間帯でセットポイントを調整
-@@ -396,12 +410,9 @@ def _coerce_adapter(value: Any) -> DesireMemoryAdapter:
+@@ -396,12 +365,9 @@ def _coerce_adapter(value: Any) -> DesireMemoryAdapter:
                  ts_str = (meta or {}).get("timestamp", "")
                  if not ts_str:
                      continue
@@ -350,50 +268,6 @@ index 85a41bc..30cfae5 100644
                  if latest is None or ts > latest:
                      latest = ts
              return latest
-diff --git a/desire-system/server.py b/desire-system/server.py
-index 61eeab3..3ba4d93 100644
---- a/desire-system/server.py
-+++ b/desire-system/server.py
-@@ -23,6 +23,7 @@ from desire_updater import (
-     COMPANION_NAME,
-     DESIRE_CONFIGS,
-     SELF_NAME,
-+    build_satisfaction_evidence,
-     compute_desires,
-     save_desires,
- )
-@@ -211,12 +212,15 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
- 
-             adapter = make_default_adapter()
-             # Record evidence first so the recomputation sees it.
--            if desire_name and desire_name in DESIRE_CONFIGS and outcome == "satisfied":
--                canonical_marker = DESIRE_CONFIGS[desire_name].keywords[0]
--                summary_text = action_summary or canonical_marker
-+            evidence = (
-+                build_satisfaction_evidence(desire_name, outcome, action_summary)
-+                if desire_name
-+                else None
-+            )
-+            if evidence:
-                 adapter.record_satisfaction(
-                     desire_name=desire_name,
--                    summary=f"{canonical_marker}。{summary_text}",
-+                    summary=evidence,
-                     ts=datetime.now(timezone.utc),
-                     metadata={"outcome": outcome, "person_id": person_id},
-                 )
-@@ -226,7 +230,10 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
-             header = ""
-             if desire_name and desire_name in DESIRE_CONFIGS:
-                 label = DESIRE_CONFIGS[desire_name].label
--                header = f"[{outcome}] {label} — {action_summary or '(no summary)'}\n\n"
-+                note = "（記録なし）" if outcome != "not_satisfied" and not evidence else ""
-+                header = (
-+                    f"[{outcome}]{note} {label} — {action_summary or '(no summary)'}\n\n"
-+                )
-             return [TextContent(type="text", text=header + format_desires(data))]
-         except Exception as e:
-             return [TextContent(type="text", text=f"欲求レベルの更新に失敗: {e}")]
 diff --git a/desire-system/tests/conftest.py b/desire-system/tests/conftest.py
 new file mode 100644
 index 0000000..1ab05a8
@@ -460,186 +334,6 @@ index 7b7d406..be3d14b 100644
              },
              dominant="look_outside",
          )
-diff --git a/desire-system/tests/test_partial_satisfaction.py b/desire-system/tests/test_partial_satisfaction.py
-new file mode 100644
-index 0000000..9431d58
---- /dev/null
-+++ b/desire-system/tests/test_partial_satisfaction.py
-@@ -0,0 +1,174 @@
-+"""Tests for partial satisfaction (e.g. sensing outside air without seeing it)."""
-+
-+from datetime import datetime, timedelta, timezone
-+
-+import pytest
-+
-+from desire_updater import (
-+    DESIRE_CONFIGS,
-+    PARTIAL_SATISFACTION_FLOOR,
-+    build_satisfaction_evidence,
-+    compute_desires,
-+)
-+
-+NOW = datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc)
-+
-+
-+class _FakeAdapter:
-+    _is_desire_adapter = True
-+
-+    def __init__(self, rows):
-+        self.rows = rows  # list of (document, timestamp)
-+
-+    def latest_satisfaction_ts(self, keywords):
-+        hits = [ts for doc, ts in self.rows if any(kw in doc for kw in keywords)]
-+        return max(hits) if hits else None
-+
-+    def record_satisfaction(self, *, desire_name, summary, ts, metadata=None):
-+        self.rows.append((summary, ts))
-+        return ""
-+
-+
-+@pytest.mark.parametrize("name", ["look_outside", "observe_room"])
-+def test_sensing_desires_have_partial_keywords(name):
-+    assert DESIRE_CONFIGS[name].partial_keywords
-+
-+
-+def test_other_desires_default_to_no_partial_keywords():
-+    assert DESIRE_CONFIGS["browse_curiosity"].partial_keywords == []
-+
-+
-+def test_fresh_partial_satisfaction_drops_to_floor():
-+    adapter = _FakeAdapter([("外の空気を確かめた。12℃", NOW)])
-+    state = compute_desires(adapter, now=NOW)
-+    assert state.desires["look_outside"] == pytest.approx(PARTIAL_SATISFACTION_FLOOR)
-+
-+
-+def test_partial_satisfaction_recovers_over_time():
-+    hours = DESIRE_CONFIGS["look_outside"].satisfaction_hours
-+    ts = NOW - timedelta(hours=hours / 2)
-+    adapter = _FakeAdapter([("外の空気を確かめた", ts)])
-+    state = compute_desires(adapter, now=NOW)
-+    expected = PARTIAL_SATISFACTION_FLOOR + (1 - PARTIAL_SATISFACTION_FLOOR) * 0.5
-+    assert state.desires["look_outside"] == pytest.approx(expected, abs=1e-3)
-+
-+
-+def test_full_satisfaction_still_wins_over_partial():
-+    adapter = _FakeAdapter([
-+        ("外の空気を確かめた", NOW),
-+        ("外を見た。夜の空", NOW),
-+    ])
-+    state = compute_desires(adapter, now=NOW)
-+    assert state.desires["look_outside"] == 0.0
-+
-+
-+def test_no_partial_evidence_leaves_level_unchanged():
-+    state = compute_desires(_FakeAdapter([]), now=NOW)
-+    assert state.desires["look_outside"] == 1.0
-+    assert state.desires["observe_room"] == 1.0
-+
-+
-+def test_partial_marker_is_recognised_by_its_own_desire():
-+    for name in ("look_outside", "observe_room"):
-+        marker = DESIRE_CONFIGS[name].partial_keywords[0]
-+        adapter = _FakeAdapter([(f"{marker}。テスト", NOW)])
-+        state = compute_desires(adapter, now=NOW)
-+        assert state.desires[name] == pytest.approx(PARTIAL_SATISFACTION_FLOOR)
-+
-+
-+# ── 証拠の本文（satisfy_desire が記録するもの） ──
-+
-+
-+def test_evidence_for_partial_uses_partial_marker():
-+    evidence = build_satisfaction_evidence("look_outside", "partially_satisfied", "12℃だった")
-+    assert evidence == f"{DESIRE_CONFIGS['look_outside'].partial_keywords[0]}。12℃だった"
-+
-+
-+def test_partial_evidence_strips_full_keywords_from_summary():
-+    cfg = DESIRE_CONFIGS["look_outside"]
-+    evidence = build_satisfaction_evidence(
-+        "look_outside", "partially_satisfied", "窓から外を見る代わりに外気を確かめた"
-+    )
-+    assert evidence is not None
-+    assert not any(kw in evidence for kw in cfg.keywords)
-+
-+
-+def test_partial_evidence_strips_keywords_formed_by_removal():
-+    # 「外を」+「窓から外を」+「見た」→ 1 回取り除くと「外を見た」が残る
-+    evidence = build_satisfaction_evidence(
-+        "look_outside", "partially_satisfied", "外を窓から外を見た"
-+    )
-+    assert evidence is not None
-+    assert not any(kw in evidence for kw in DESIRE_CONFIGS["look_outside"].keywords)
-+
-+
-+def test_partial_evidence_with_keyword_only_summary_falls_back_to_marker():
-+    marker = DESIRE_CONFIGS["look_outside"].partial_keywords[0]
-+    evidence = build_satisfaction_evidence("look_outside", "partially_satisfied", "外を見た")
-+    assert evidence == f"{marker}。{marker}"
-+
-+
-+def test_partial_evidence_does_not_count_as_full_satisfaction():
-+    evidence = build_satisfaction_evidence(
-+        "look_outside", "partially_satisfied", "窓から外を見る代わりに外気を確かめた"
-+    )
-+    state = compute_desires(_FakeAdapter([(f"[desire:look_outside] {evidence}", NOW)]), now=NOW)
-+    assert state.desires["look_outside"] == pytest.approx(PARTIAL_SATISFACTION_FLOOR)
-+
-+
-+def test_evidence_for_full_satisfaction_keeps_summary():
-+    evidence = build_satisfaction_evidence("look_outside", "satisfied", "窓から外を見た")
-+    assert evidence == "外を見た。窓から外を見た"
-+
-+
-+@pytest.mark.parametrize(
-+    ("name", "outcome"),
-+    [
-+        ("browse_curiosity", "partially_satisfied"),  # 部分充足キーワードがない欲求
-+        ("look_outside", "not_satisfied"),
-+        ("no_such_desire", "satisfied"),
-+    ],
-+)
-+def test_no_evidence_recorded(name, outcome):
-+    assert build_satisfaction_evidence(name, outcome, "何か") is None
-+
-+
-+# ── satisfy_desire ツール経由 ──
-+
-+
-+async def test_satisfy_desire_records_partial_evidence(monkeypatch, tmp_path):
-+    import server
-+
-+    adapter = _FakeAdapter([])
-+    monkeypatch.setattr(server, "make_default_adapter", lambda: adapter)
-+    monkeypatch.setattr(server, "DESIRES_PATH", tmp_path / "desires.json")
-+
-+    result = await server.call_tool(
-+        "satisfy_desire",
-+        {
-+            "desire_name": "look_outside",
-+            "outcome": "partially_satisfied",
-+            "action_summary": "窓から外を見る代わりに外気を確かめた",
-+        },
-+    )
-+
-+    assert len(adapter.rows) == 1
-+    doc, _ = adapter.rows[0]
-+    assert doc.startswith(DESIRE_CONFIGS["look_outside"].partial_keywords[0])
-+    assert "（記録なし）" not in result[0].text
-+
-+
-+async def test_satisfy_desire_reports_when_nothing_recorded(monkeypatch, tmp_path):
-+    import server
-+
-+    adapter = _FakeAdapter([])
-+    monkeypatch.setattr(server, "make_default_adapter", lambda: adapter)
-+    monkeypatch.setattr(server, "DESIRES_PATH", tmp_path / "desires.json")
-+
-+    result = await server.call_tool(
-+        "satisfy_desire",
-+        {"desire_name": "browse_curiosity", "outcome": "partially_satisfied"},
-+    )
-+
-+    assert adapter.rows == []
-+    assert "（記録なし）" in result[0].text
 diff --git a/desire-system/tests/test_timestamps.py b/desire-system/tests/test_timestamps.py
 new file mode 100644
 index 0000000..a9397eb

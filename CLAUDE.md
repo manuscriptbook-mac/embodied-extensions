@@ -110,7 +110,8 @@ familiar-ai の例は対応したときに追加する。定期実行との連�
 本体に当てるものは、`integration/<コンパニオン>/` に次の 2 種類で残す（方針は `integration/README.md`）。
 
 - **パッチ**: 本体の git が管理しているファイル（コード、`*.sample.*` など）への変更。
-  `patches/` に `git format-patch` の形式で置き、当てる本体のコミットを `patches/BASE` に書く
+  `patches/` に `git format-patch` の形式で置き、当てる本体のコミットを `patches/BASE` に書く。
+  上位の不具合の修正（上位に Issue を出し、直ったら外す）と、embodied-extensions のための改造（当て続ける）は別のパッチに分ける
 - **追記手順**: 利用者が書き換える前提の手元のファイル（`desires.conf`、`schedule.conf`、
   `autonomous-action.sh`、`.claude/senses.md`、`.agents/GEMINI.md` など。本体では git 管理外）への変更。
   パッチにはせず、「こう追記してください」を `README.md` に書く
