@@ -10,9 +10,11 @@ from aiohttp import web
 from ..board.model import Kind
 from ..board.service import Board, Refused
 from ..hub import Hub
+from ..weather.service import Weather
 
 HUB_KEY = web.AppKey("hub", Hub)
 BOARD_KEY = web.AppKey("board", Board)
+WEATHER_KEY = web.AppKey("weather", Weather)
 AGENT_HEADER = "X-Sense-Agent"
 DEFAULT_LIMIT = 5
 DEFAULT_THREAD_LIMIT = 10
@@ -36,7 +38,18 @@ async def _status(request: web.Request) -> web.Response:
     body = request.app[HUB_KEY].status()
     board = request.app.get(BOARD_KEY)
     body["board"] = board.status() if board is not None else None
+    weather = request.app.get(WEATHER_KEY)
+    body["weather"] = weather.status() if weather is not None else None
     return web.json_response(body)
+
+
+async def _weather(request: web.Request) -> web.Response:
+    weather = request.app.get(WEATHER_KEY)
+    if weather is None:
+        return web.json_response(
+            {"error": "weather_disabled", "message": "外の天気は使えるようになっていない"}, status=503
+        )
+    return web.json_response(weather.view())
 
 
 async def _healthz(request: web.Request) -> web.Response:
@@ -131,15 +144,20 @@ async def _thread(request: web.Request) -> web.Response:
     return web.json_response(await board.thread(agent, request.match_info["post_id"], limit))
 
 
-def create_app(hub: Hub, board: Board | None = None) -> web.Application:
+def create_app(
+    hub: Hub, board: Board | None = None, weather: Weather | None = None
+) -> web.Application:
     app = web.Application(client_max_size=64 * 1024)
     app[HUB_KEY] = hub
     if board is not None:
         app[BOARD_KEY] = board
+    if weather is not None:
+        app[WEATHER_KEY] = weather
     app.router.add_get("/v1/rooms", _rooms)
     app.router.add_get("/v1/rooms/{room_id}", _room)
     app.router.add_get("/v1/status", _status)
     app.router.add_get("/healthz", _healthz)
+    app.router.add_get("/v1/weather", _weather)
     app.router.add_get("/v1/board/unread", _unread)
     app.router.add_get("/v1/board/unread/count", _unread_count)
     app.router.add_post("/v1/board/read", _read)

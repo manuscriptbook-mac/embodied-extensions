@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 DEFAULT_HUB_URL = "http://127.0.0.1:8790"
 DEFAULT_TIMEOUT = 3.0
-SENSES = ("rooms", "board")
+SENSES = ("rooms", "weather", "board")
 
 # Memos のユーザー名と同じにするので、その規則（英数字と -、先頭と末尾は英数字、37 文字まで）に
 # 合わせ、さらに小文字に限る（docs/design/board.md）

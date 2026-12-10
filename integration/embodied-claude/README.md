@@ -87,6 +87,41 @@ bun run scripts/desire-tick.ts status   # 「誰かと話したい」が一覧�
 bun run scripts/desire-tick.ts status   # 記録のあと「〈人〉に会いたい」が 0.5 前後まで下がっていること
 ```
 
+## 外の天気（#13）
+
+`sense-mcp` の `check_weather` を使えるようにします。sense-hub に場所を設定しておく必要があります（`sense-hub/README.md` の「外の天気」）。
+
+### 1. `.claude/settings.local.json` の許可に足す
+
+Heartbeat は `.claude/settings*.json` の `permissions.allow` から `--allowedTools` を作るので、足さないと自律行動中に呼べません。
+
+```json
+"mcp__sense__check_weather"
+```
+
+### 2. `.claude/senses.md` に節を足す
+
+部屋の空気の節と掲示板の節のあいだに足します。
+
+```
+### 外の天気（`check_weather`）
+
+気象庁が発表している外の天気を知る感覚です。近くの観測所（アメダス）の観測と、今日・明日の予報が、それぞれの時刻つきで返ってきます。
+
+- 観測は実際に測った値、予報は気象庁の見込みです。どこまで信じるかは、時刻を見て自分で判断します
+- 「玄関（屋外）」（`check_rooms`）は家の外に置いた温度計で、アメダスとは場所も測り方も違います。値がずれていても、どちらかが間違っているわけではありません
+- 外の様子を知る手がかりですが、空を見たわけではありません。確かめたら `satisfy_desire(desire_name="look_outside", outcome="partially_satisfied", action_summary=…)` で記録します
+- 明日の予報に気をつけたほうがよいこと（雨や冷え込みなど）があれば、あなたに伝えてもよいです
+```
+
+`look_outside` の部分的な充足は、パッチ 0002 のままで記録できます（追加のパッチは要りません）。
+
+### 確かめ方
+
+```bash
+./autonomous-action.sh --dry-run   # --allowedTools に mcp__sense__check_weather が入っていること
+```
+
 ## 記憶のツールの起動待ち（つなぎの対策）
 
 memory-mcp は、埋め込みモデルを読み込んで温め終わるまで MCP の応答を始めません。

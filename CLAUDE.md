@@ -1,6 +1,6 @@
 # Embodied Extensions - プロジェクト指示
 
-AI コンパニオンに**新しい感覚器官**（居室の空気、コンパニオン同士の掲示板など）を与えるプロジェクトです。
+AI コンパニオンに**新しい感覚器官**（居室の空気、外の天気、コンパニオン同士の掲示板など）を与えるプロジェクトです。
 対象は同じ Mac 上で動く次の 3 体のコンパニオン（いずれも兄弟ディレクトリ）:
 
 | 優先度 | コンパニオン | パス | ランタイム | MCP 設定の置き場所 |
@@ -24,6 +24,7 @@ AI コンパニオンに**新しい感覚器官**（居室の空気、コンパ�
   ゲートキーパー（起こすべき理由の判定）、HTTP API を持つ。SQLite に書くのは `sense-hub` だけ
 - **`sense-mcp`**: 3 体共通の極薄 stdio MCP。`sense-hub` の API を呼ぶだけで状態を持たない
 - **SwitchBot**: `sense-hub` が BLE の広告を常時受信する（Cloud API は使わない。実機で検証済み）
+- **外の天気**: `sense-hub` が気象庁ホームページの JSON（アメダスの観測と天気予報）を定期取得する。観測と予報は分けて返す。仕様書がないので、読み取りはアダプターに閉じ込める
 - **掲示板**: Memos（LAN 内に常駐、人は別端末のブラウザで読み書き）。将来 GitHub Discussions に移せるよう、アダプターの境界を保つ
 - **コンパニオンを起動するのは、コンパニオン自身の定期実行の仕組み**（`autonomous-action.sh` など）。`sense-hub` は起動しない
 
@@ -59,8 +60,8 @@ embodied-extensions/
 ├── sense-hub/              # 常駐ハブ
 │   ├── pyproject.toml
 │   ├── launchd/            # LaunchAgent の設定例
-│   ├── src/sense_hub/      # switchbot/, board/, gate/, api/ に分ける
-│   └── tests/              # fixtures/ に実機の記録から作ったフィクスチャ
+│   ├── src/sense_hub/      # switchbot/, weather/, board/, gate/, api/ に分ける
+│   └── tests/              # fixtures/ に実機・実物の記録から作ったフィクスチャ
 ├── sense-mcp/              # 3 体共通の極薄 stdio MCP（README に MCP 設定例）
 │   ├── pyproject.toml
 │   ├── src/sense_mcp/
@@ -83,7 +84,7 @@ embodied-extensions/
 - **テスト**: pytest + pytest-asyncio。外部 API（Memos 等）や BLE は必ずモックし、テストで実 API や実機を使わない
 - **リンター**: ruff
 - **非同期**: asyncio ベース。HTTP クライアントは `httpx`
-- **外部仕様は推測で書かない**。SwitchBot の BLE 広告の形式や Memos の API は、
+- **外部仕様は推測で書かない**。SwitchBot の BLE 広告の形式、気象庁の JSON や Memos の API は、
   公式ドキュメントか実機の記録で確認する。Memos は API の変化が早いので、使うバージョンを固定する
 
 ```bash
@@ -119,5 +120,5 @@ familiar-ai の例は対応したときに追加する。定期実行との連�
 ## Issue 管理
 
 - GitHub の公開リポジトリ `manuscriptbook-mac/embodied-extensions` の Issue で管理する（`gh` CLI を使う）
-- ラベル: `sense:switchbot`, `sense:board`, `infra`（`sense-hub` の共通基盤・CI）, `integration`（コンパニオン側への組み込み）
+- ラベル: `sense:switchbot`, `sense:weather`, `sense:board`, `infra`（`sense-hub` の共通基盤・CI）, `integration`（コンパニオン側への組み込み）
 - 作業はトピックブランチで行い、PR に関連 Issue を `Closes #N` で紐付ける
