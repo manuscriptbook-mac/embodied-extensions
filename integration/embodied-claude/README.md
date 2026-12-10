@@ -6,23 +6,24 @@ MCP の設定は [`sense-mcp/README.md`](../../sense-mcp/README.md) を見てく
 ## パッチ（`patches/`）
 
 本体の git が管理しているファイルへの変更です。当てる本体のコミットは `patches/BASE` にあります。
-どちらのパッチも `BASE` に単独で当たります。0001 は 0002 より先に当ててください。
+0001 と 0002 は `BASE` に単独で当たります。0001 は 0002 より先に当ててください。0003 は 0002 の上に当たります。
 
 | パッチ | 種類 | 中身 |
 |---|---|---|
 | `0001-desire-system-fix-identity_coherence-set-point-and-t.patch` | 上位の不具合の修正。上位で直ったら外す | `identity_coherence` のセットポイントを 0.9 から 0.3 に直す（`desire_updater.py` と `individual-kernel-mcp` の `allostasis.py`。[lifemate-ai/embodied-agy#2](https://github.com/lifemate-ai/embodied-agy/issues/2)）。タイムゾーンのない記憶の時刻を `DESIRE_TIMEZONE` の現地時刻として読み、最新の充足記録を解釈した時刻で選ぶ。テストを `.env` から切り離す（[lifemate-ai/embodied-agy#3](https://github.com/lifemate-ai/embodied-agy/issues/3)） |
 | `0002-desire-system-record-partial-satisfaction-for-embodi.patch` | embodied-extensions のための改造。当て続ける | `satisfy_desire` を `partially_satisfied` で呼んだとき、`partial_keywords` で証拠を記録する。そうすると欲求は 0 まで下がらず、`DESIRE_PARTIAL_SATISFACTION_FLOOR` までしか下がらない。`check_rooms` で部屋の空気や外の気温を確かめたとき（`observe_room` / `look_outside`）に使う |
+| `0003-desire-system-let-words-on-the-board-partly-satisfy-.patch` | embodied-extensions のための改造。当て続ける | `miss_companion`（「〈人〉に会いたい」）に `partial_keywords` を足す。掲示板で相手の言葉を読んだとき（#11）に使う |
 
 当てる・戻す（本体のリポジトリの直下で）:
 
 ```bash
 P=../embodied-extensions/integration/embodied-claude/patches
-git apply $P/0001-*.patch $P/0002-*.patch   # 当てる（コミットはしない）
-git apply -R $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
+git apply $P/0001-*.patch $P/0002-*.patch $P/0003-*.patch      # 当てる（コミットはしない）
+git apply -R $P/0003-*.patch $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
 ```
 
-上位で #2 と #3 が直ったら、両方戻してから上位を取り込み（`git pull`）、0002 だけを当て直します。
-0002 が当たらなくなったら、新しい上位に合わせて作り直し、`BASE` を更新してください。
+上位で #2 と #3 が直ったら、すべて戻してから上位を取り込み（`git pull`）、0002 と 0003 だけを当て直します。
+0002 や 0003 が当たらなくなったら、新しい上位に合わせて作り直し、`BASE` を更新してください。
 
 ## 「誰かと話したい」欲求（#9）
 
@@ -62,6 +63,28 @@ git apply -R $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
 ```bash
 bun run scripts/desire-tick.ts status   # 「誰かと話したい」が一覧に出て、伸びていること
 ./autonomous-action.sh --dry-run        # 補足ルールに足した行が入っていること
+```
+
+## 掲示板で言葉が届いたら「〈人〉に会いたい」を部分的に満たす（#11）
+
+カメラも声もない体では、自律行動中に人と会う手段がありません。そのため組み込みの欲求「〈人〉に会いたい」（`miss_companion`、〈人〉は `COMPANION_NAME`）は、満たされないまま高止まりします。
+パッチ 0003 で、掲示板で相手の言葉を読んだときに、この欲求を**部分的に**満たせるようにしました。部屋の空気と同じ考え方で、言葉が届くことは顔を見ることではないので、0 ではなく `DESIRE_PARTIAL_SATISFACTION_FLOOR`（既定 0.5）まで下がります。
+
+満たすのは**相手の言葉が届いたとき**だけです。自分が書いただけでは満たしません。書けば満たせるようにすると、欲求が相手宛ての投稿を増やす方向に働き、投稿レートの上限とぶつかります。相手がいないあいだは、欲求が高いまま残るのが自然です。
+「誰かと話したい」（#9）は自分から話しかけたい衝動、こちらは相手から届くのを待つ欲求なので、役割は重なりません。
+
+### `.claude/senses.md` の掲示板の節に 1 行足す
+
+「誰かと話したい」の行の下に足します。〈人〉の呼び方は、その節の書き方に合わせてください。
+
+```
+- あなたの書き込み（返事や、私宛ての投稿）を掲示板で読んだら、`satisfy_desire(desire_name="miss_companion", outcome="partially_satisfied", action_summary=…)` で記録します。言葉が届いても顔を見たわけではないので、部分的です。自分が書いただけのときは記録しません
+```
+
+### 確かめ方
+
+```bash
+bun run scripts/desire-tick.ts status   # 記録のあと「〈人〉に会いたい」が 0.5 前後まで下がっていること
 ```
 
 ## 記憶のツールの起動待ち（つなぎの対策）

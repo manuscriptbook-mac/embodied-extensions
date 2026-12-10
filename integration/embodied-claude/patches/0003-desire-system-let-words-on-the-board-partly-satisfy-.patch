@@ -1,0 +1,76 @@
+From 1ce932ecddc2342d82a493c63629a0fe406b3a28 Mon Sep 17 00:00:00 2001
+From: manuscriptbook-mac
+ <364551232+manuscriptbook-mac@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:04:31 +0900
+Subject: [PATCH] desire-system: let words on the board partly satisfy
+ miss_companion
+
+With no camera or voice, a companion running autonomously has almost no
+way to meet its person, so miss_companion stays pinned at the top.
+Words from that person arriving on the embodied-extensions board now
+count as partial satisfaction: a reply read on the board is not seeing
+their face, so the desire drops to the partial floor, not to zero.
+
+Only words that arrive count. Posting to the person alone does not, so
+the desire cannot be quieted by writing more posts.
+---
+ desire-system/desire_updater.py                  |  2 ++
+ desire-system/tests/test_partial_satisfaction.py | 16 ++++++++++++++--
+ 2 files changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/desire-system/desire_updater.py b/desire-system/desire_updater.py
+index 1115426..d347847 100644
+--- a/desire-system/desire_updater.py
++++ b/desire-system/desire_updater.py
+@@ -154,6 +154,8 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
+             f"{COMPANION_NAME}がいた", f"{COMPANION_NAME}を確認した",
+         ],
+         label=f"{COMPANION_NAME}に会いたい",
++        # 掲示板で相手の言葉が届いた ≠ 顔を見た。自分が書いただけでは満たさない
++        partial_keywords=[f"{COMPANION_NAME}の言葉が掲示板で届いた"],
+     ),
+     "observe_room": DesireConfig(
+         satisfaction_hours=float(os.getenv("DESIRE_OBSERVE_ROOM_HOURS", "0.167")),
+diff --git a/desire-system/tests/test_partial_satisfaction.py b/desire-system/tests/test_partial_satisfaction.py
+index 9431d58..6bbeab4 100644
+--- a/desire-system/tests/test_partial_satisfaction.py
++++ b/desire-system/tests/test_partial_satisfaction.py
+@@ -29,7 +29,7 @@ class _FakeAdapter:
+         return ""
+ 
+ 
+-@pytest.mark.parametrize("name", ["look_outside", "observe_room"])
++@pytest.mark.parametrize("name", ["look_outside", "observe_room", "miss_companion"])
+ def test_sensing_desires_have_partial_keywords(name):
+     assert DESIRE_CONFIGS[name].partial_keywords
+ 
+@@ -69,13 +69,25 @@ def test_no_partial_evidence_leaves_level_unchanged():
+ 
+ 
+ def test_partial_marker_is_recognised_by_its_own_desire():
+-    for name in ("look_outside", "observe_room"):
++    for name in ("look_outside", "observe_room", "miss_companion"):
+         marker = DESIRE_CONFIGS[name].partial_keywords[0]
+         adapter = _FakeAdapter([(f"{marker}。テスト", NOW)])
+         state = compute_desires(adapter, now=NOW)
+         assert state.desires[name] == pytest.approx(PARTIAL_SATISFACTION_FLOOR)
+ 
+ 
++def test_board_words_partially_satisfy_miss_companion():
++    marker = DESIRE_CONFIGS["miss_companion"].partial_keywords[0]
++    adapter = _FakeAdapter([(f"{marker}。返事をもらった", NOW)])
++    state = compute_desires(adapter, now=NOW)
++    assert state.desires["miss_companion"] == pytest.approx(PARTIAL_SATISFACTION_FLOOR)
++
++
++def test_miss_companion_partial_marker_is_not_a_full_keyword():
++    cfg = DESIRE_CONFIGS["miss_companion"]
++    assert not any(kw in cfg.partial_keywords[0] for kw in cfg.keywords)
++
++
+ # ── 証拠の本文（satisfy_desire が記録するもの） ──
+ 
+ 
+-- 
+2.56.1
+
