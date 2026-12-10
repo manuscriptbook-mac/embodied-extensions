@@ -12,8 +12,9 @@ AI コンパニオンに**新しい感覚器官**（居室の空気、コンパ�
 優先度は、動作確認・組み込み・ドキュメントの順番を表す。まず embodied-claude で動かして検証し、
 次に embodied-agy へ広げる。familiar-ai は任意対応だが、将来つなげなくなるような設計は避ける。
 
-このリポジトリは**拡張側だけ**を持つ。コンパニオン本体のリポジトリは参照のみとし、
-変更が必要になったら勝手に書き換えず、変更案としてまとめて報告すること。
+このリポジトリは**拡張側だけ**を持ち、コンパニオン本体に寄生する関係にある。本体に要る変更は
+「embodied-extensions を使うために本体へ当てるもの」として `integration/` に残す。
+手元のコンパニオンには直接当ててよいが、当てたものは必ず `integration/` にも残すこと（詳しくは下の「コンパニオンへの組み込み」）。
 
 ## アーキテクチャ
 
@@ -53,6 +54,7 @@ embodied-extensions/
 ├── README.md
 ├── docs/design/            # 設計記録（architecture.md が現在の決定、board.md が掲示板）
 ├── memos/                  # 掲示板（Memos）の導入: 固定版、インストール、設定の例
+├── integration/            # コンパニオン本体に当てるもの（パッチと、手元の設定への追記手順）
 ├── rooms.example.toml      # 部屋 → センサー MAC の対応表のひな形（実物の rooms.toml はコミットしない）
 ├── sense-hub/              # 常駐ハブ
 │   ├── pyproject.toml
@@ -103,7 +105,16 @@ uv run pytest <package-dir>/tests -v
 
 `sense-mcp` の README に MCP 設定例を載せること。embodied-claude と embodied-agy の例は必須、
 familiar-ai の例は対応したときに追加する。定期実行との連携（ゲートキーパーへの問い合わせ）は、
-コンパニオン本体への変更案として別途まとめる。
+コンパニオン本体への変更として `integration/` にまとめる。
+
+本体に当てるものは、`integration/<コンパニオン>/` に次の 2 種類で残す（方針は `integration/README.md`）。
+
+- **パッチ**: 本体の git が管理しているファイル（コード、`*.sample.*` など）への変更。
+  `patches/` に `git format-patch` の形式で置き、当てる本体のコミットを `patches/BASE` に書く。
+  上位の不具合の修正（上位に Issue を出し、直ったら外す）と、embodied-extensions のための改造（当て続ける）は別のパッチに分ける
+- **追記手順**: 利用者が書き換える前提の手元のファイル（`desires.conf`、`schedule.conf`、
+  `autonomous-action.sh`、`.claude/senses.md`、`.agents/GEMINI.md` など。本体では git 管理外）への変更。
+  パッチにはせず、「こう追記してください」を `README.md` に書く
 
 ## Issue 管理
 

@@ -1,0 +1,408 @@
+From dfdae7ca648ddca2cb066a4f8fe955869b3bd8b8 Mon Sep 17 00:00:00 2001
+From: manuscriptbook-mac
+ <364551232+manuscriptbook-mac@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 06:29:09 +0900
+Subject: [PATCH 1/2] desire-system: fix identity_coherence set point and
+ timezone-less timestamps
+
+Local fixes kept until upstream resolves them.
+
+- identity_coherence set point 0.9 -> 0.3 (lifemate-ai/embodied-agy#2),
+  also in the allostasis DEFAULT_DESIRE_SPECS
+- read timezone-less memory timestamps as DESIRE_TIMEZONE local time and
+  pick the latest satisfaction by parsed time, not by string order;
+  isolate tests from the repository .env (lifemate-ai/embodied-agy#3)
+---
+ .../kernel-mcp/src/kernel_mcp/allostasis.py   |  5 +-
+ .../kernel-mcp/tests/test_allostasis.py       |  6 +-
+ desire-system/backend.py                      | 65 ++++++++++++++++---
+ desire-system/desire_updater.py               | 58 ++++-------------
+ desire-system/tests/conftest.py               | 17 +++++
+ desire-system/tests/test_homeostasis.py       | 21 ++++--
+ desire-system/tests/test_timestamps.py        | 63 ++++++++++++++++++
+ 7 files changed, 171 insertions(+), 64 deletions(-)
+ create mode 100644 desire-system/tests/conftest.py
+ create mode 100644 desire-system/tests/test_timestamps.py
+
+diff --git a/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py b/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
+index 631a862..ee34434 100644
+--- a/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
++++ b/consciousness-mcp/packages/kernel-mcp/src/kernel_mcp/allostasis.py
+@@ -121,7 +121,10 @@ DEFAULT_DESIRE_SPECS: dict[str, DesireSpec] = {
+     "browse_curiosity": DesireSpec(satisfaction_hours=2.0, set_point=0.3),
+     "miss_companion": DesireSpec(satisfaction_hours=3.0, set_point=0.3),
+     "observe_room": DesireSpec(satisfaction_hours=0.167, set_point=0.2),
+-    "identity_coherence": DesireSpec(satisfaction_hours=1.0, set_point=0.9),
++    # Levels are "time since last satisfied" for every need, identity included, so
++    # its set point sits with the others: a high one (0.9) made a just-reaffirmed
++    # identity the most uncomfortable need of all.
++    "identity_coherence": DesireSpec(satisfaction_hours=1.0, set_point=0.3),
+     "cognitive_load": DesireSpec(satisfaction_hours=1.5, set_point=0.3),
+ }
+ 
+diff --git a/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py b/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
+index bcd4b38..a7647fc 100644
+--- a/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
++++ b/consciousness-mcp/packages/kernel-mcp/tests/test_allostasis.py
+@@ -145,16 +145,16 @@ class TestProjectDesires:
+     def test_dominant_is_the_largest_discomfort(self) -> None:
+         snapshot = {
+             "updated_at": T0.isoformat(),
+-            "desires": {"browse_curiosity": 0.3, "identity_coherence": 0.1},
++            "desires": {"browse_curiosity": 0.3, "identity_coherence": 0.9},
+         }
+         projected = project_desires(snapshot, now=T0)
+-        # identity_coherence sits far below its 0.9 set point, so it dominates.
++        # identity_coherence sits far above its 0.3 set point, so it dominates.
+         assert projected.dominant == "identity_coherence"
+ 
+     def test_discomfort_is_distance_from_set_point(self) -> None:
+         snapshot = {
+             "updated_at": T0.isoformat(),
+-            "desires": {"identity_coherence": 0.9},
++            "desires": {"identity_coherence": 0.3},
+         }
+         projected = project_desires(snapshot, now=T0)
+         assert projected.discomforts["identity_coherence"] == pytest.approx(0.0)
+diff --git a/desire-system/backend.py b/desire-system/backend.py
+index 73cdd51..f64b66a 100644
+--- a/desire-system/backend.py
++++ b/desire-system/backend.py
+@@ -9,12 +9,56 @@ Chroma path available for users who have not completed the migration.
+ from __future__ import annotations
+ 
+ import os
++import re
+ import sqlite3
+ import uuid
+ from dataclasses import dataclass
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone, tzinfo
+ from pathlib import Path
+ from typing import Any, Iterable, Protocol
++from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
++
++# ──────────────────────────────────────────────
++# タイムゾーン（desire_updater のアロスタシスと、記憶の時刻の解釈で共有する）
++# ──────────────────────────────────────────────
++#
++# DESIRE_TIMEZONE : IANA 名（Asia/Tokyo）か固定オフセット（+09:00 / -05:00）。
++#                   解決できなければ +09:00 に落ちる（クラッシュしない）。
++DEFAULT_TIMEZONE = "Asia/Tokyo"
++_OFFSET_RE = re.compile(r"^([+-])(\d{1,2})(?::?(\d{2}))?$")
++
++
++def _fixed_offset(spec: str) -> tzinfo | None:
++    """Parse ``+09:00`` / ``-0500`` / ``+9`` into a fixed-offset timezone."""
++    m = _OFFSET_RE.match(spec.strip())
++    if not m:
++        return None
++    sign = 1 if m.group(1) == "+" else -1
++    hours = int(m.group(2))
++    minutes = int(m.group(3) or 0)
++    if hours > 23 or minutes > 59:
++        return None
++    return timezone(sign * timedelta(hours=hours, minutes=minutes), spec.strip())
++
++
++def resolve_timezone(spec: str | None = None) -> tzinfo:
++    """Resolve ``DESIRE_TIMEZONE`` to a tzinfo, defaulting to Asia/Tokyo.
++
++    Accepts an IANA name or a fixed offset. When zoneinfo cannot resolve the
++    name (Windows without tzdata, or a typo) it falls back to the fixed +09:00
++    that this module always used, rather than failing a body sense over a
++    configuration string.
++    """
++    raw = (spec if spec is not None else os.getenv("DESIRE_TIMEZONE", "")).strip()
++    if not raw:
++        raw = DEFAULT_TIMEZONE
++    fixed = _fixed_offset(raw)
++    if fixed is not None:
++        return fixed
++    try:
++        return ZoneInfo(raw)
++    except (ZoneInfoNotFoundError, ValueError):
++        return timezone(timedelta(hours=9), "JST")
+ 
+ 
+ def _default_sqlite_path() -> Path:
+@@ -64,13 +108,10 @@ class SQLiteMemoryAdapter:
+             return None
+         clauses = " OR ".join(["content LIKE ?"] * len(kw_list))
+         params = [f"%{k}%" for k in kw_list]
+-        # Pull more than one row because memory.db may contain rows with
+-        # malformed timestamps; we pick the most recent *parseable* one.
+-        query = (
+-            "SELECT timestamp FROM memories "
+-            f"WHERE {clauses} "
+-            "ORDER BY timestamp DESC LIMIT 50"
+-        )
++        # 並べ替えは SQL ではなく、解釈した時刻で行う。memory.db にはタイムゾーンの無い
++        # 現地時刻（memory-mcp）と UTC 付きの時刻（record_satisfaction）が混ざっていて、
++        # 文字列の順は時刻の順と一致しない（ORDER BY ... LIMIT では新しい記録を取りこぼす）。
++        query = f"SELECT timestamp FROM memories WHERE {clauses}"
+         try:
+             conn = sqlite3.connect(str(self.db_path))
+             try:
+@@ -216,10 +257,16 @@ def make_default_adapter() -> DesireMemoryAdapter:
+ 
+ 
+ def _coerce_ts(value: str) -> datetime | None:
++    """記憶の時刻を、タイムゾーン付きの datetime にする。
++
++    memory-mcp は ``datetime.now().isoformat()``、つまりタイムゾーンの無い現地時刻で書く。
++    これを UTC とみなすと、JST では 9 時間未来の記憶になり、欲求が「満たされた直後」に
++    張り付く。タイムゾーンの無い時刻は DESIRE_TIMEZONE（既定 JST）の現地時刻として読む。
++    """
+     try:
+         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+     except ValueError:
+         return None
+     if dt.tzinfo is None:
+-        dt = dt.replace(tzinfo=timezone.utc)
++        dt = dt.replace(tzinfo=resolve_timezone())
+     return dt
+diff --git a/desire-system/desire_updater.py b/desire-system/desire_updater.py
+index 85a41bc..530a044 100644
+--- a/desire-system/desire_updater.py
++++ b/desire-system/desire_updater.py
+@@ -19,21 +19,23 @@ from __future__ import annotations
+ 
+ import json
+ import os
+-import re
+ from dataclasses import dataclass, field
+-from datetime import datetime, timedelta, timezone, tzinfo
++from datetime import datetime, timezone
+ from pathlib import Path
+ from typing import Any
+-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+ 
+ from dotenv import load_dotenv
+ 
+-from backend import (
++from backend import (  # noqa: F401  resolve_timezone などは従来どおりここからも import できる
++    DEFAULT_TIMEZONE,
+     ChromaMemoryAdapter,
+     DesireMemoryAdapter,
+     NullMemoryAdapter,
+     SQLiteMemoryAdapter,
++    _coerce_ts,
++    _fixed_offset,
+     make_default_adapter,
++    resolve_timezone,
+ )
+ 
+ load_dotenv()
+@@ -73,46 +75,10 @@ SELF_PRONOUN = os.getenv("SELF_PRONOUN", "自分")
+ # DESIRE_NIGHT_START / DESIRE_NIGHT_END : 深夜帯 [start, end)。end < start なら
+ #                   日付をまたぐ帯（22-5 時など）として扱う。
+ # DESIRE_DAWN_END : 早朝帯 [NIGHT_END, DAWN_END)。
+-DEFAULT_TIMEZONE = "Asia/Tokyo"
+ DEFAULT_NIGHT_START = 0
+ DEFAULT_NIGHT_END = 5
+ DEFAULT_DAWN_END = 7
+ 
+-_OFFSET_RE = re.compile(r"^([+-])(\d{1,2})(?::?(\d{2}))?$")
+-
+-
+-def _fixed_offset(spec: str) -> tzinfo | None:
+-    """Parse ``+09:00`` / ``-0500`` / ``+9`` into a fixed-offset timezone."""
+-    m = _OFFSET_RE.match(spec.strip())
+-    if not m:
+-        return None
+-    sign = 1 if m.group(1) == "+" else -1
+-    hours = int(m.group(2))
+-    minutes = int(m.group(3) or 0)
+-    if hours > 23 or minutes > 59:
+-        return None
+-    return timezone(sign * timedelta(hours=hours, minutes=minutes), spec.strip())
+-
+-
+-def resolve_timezone(spec: str | None = None) -> tzinfo:
+-    """Resolve ``DESIRE_TIMEZONE`` to a tzinfo, defaulting to Asia/Tokyo.
+-
+-    Accepts an IANA name or a fixed offset. When zoneinfo cannot resolve the
+-    name (Windows without tzdata, or a typo) it falls back to the fixed +09:00
+-    that this module always used, rather than failing a body sense over a
+-    configuration string.
+-    """
+-    raw = (spec if spec is not None else os.getenv("DESIRE_TIMEZONE", "")).strip()
+-    if not raw:
+-        raw = DEFAULT_TIMEZONE
+-    fixed = _fixed_offset(raw)
+-    if fixed is not None:
+-        return fixed
+-    try:
+-        return ZoneInfo(raw)
+-    except (ZoneInfoNotFoundError, ValueError):
+-        return timezone(timedelta(hours=9), "JST")
+-
+ 
+ def _env_hour(name: str, default: int) -> int:
+     raw = os.getenv(name, "").strip()
+@@ -187,7 +153,10 @@ DESIRE_CONFIGS: dict[str, DesireConfig] = {
+     ),
+     "identity_coherence": DesireConfig(
+         satisfaction_hours=float(os.getenv("DESIRE_IDENTITY_COHERENCE_HOURS", "1.0")),
+-        set_point=0.9,
++        # レベルはほかの欲求と同じく「渇き」（最後に満たされてからの経過 / satisfaction_hours）。
++        # セットポイントを高く（0.9）すると、満たされた直後ほど不快になる逆さまの動きになるので、
++        # ほかの欲求と同じ 0.3 に置く（これより低いと、飽和したときに常に最優先になる）
++        set_point=0.3,
+         keywords=[
+             f"{SELF_NAME}として", f"{SELF_PRONOUN}は", f"自分が{SELF_NAME}",
+             "記憶を引いた", "recallした", "思い出した",
+@@ -396,12 +365,9 @@ def _coerce_adapter(value: Any) -> DesireMemoryAdapter:
+                 ts_str = (meta or {}).get("timestamp", "")
+                 if not ts_str:
+                     continue
+-                try:
+-                    ts = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+-                except ValueError:
++                ts = _coerce_ts(ts_str)
++                if ts is None:
+                     continue
+-                if ts.tzinfo is None:
+-                    ts = ts.replace(tzinfo=timezone.utc)
+                 if latest is None or ts > latest:
+                     latest = ts
+             return latest
+diff --git a/desire-system/tests/conftest.py b/desire-system/tests/conftest.py
+new file mode 100644
+index 0000000..1ab05a8
+--- /dev/null
++++ b/desire-system/tests/conftest.py
+@@ -0,0 +1,17 @@
++"""テストを実行環境の .env から切り離す。
++
++desire_updater は import 時に load_dotenv() でリポジトリの .env を読む。そこに
++DESIRE_TIMEZONE や DESIRE_NIGHT_* があると（夜勤の時間帯など）、時間帯に依存する
++テストが環境しだいで落ちる。各テストの前に既定値へ戻す
++（必要なテストは monkeypatch.setenv で上書きする）。
++"""
++
++import pytest
++
++_TIME_ENV = ("DESIRE_TIMEZONE", "DESIRE_NIGHT_START", "DESIRE_NIGHT_END", "DESIRE_DAWN_END")
++
++
++@pytest.fixture(autouse=True)
++def _default_time_env(monkeypatch):
++    for name in _TIME_ENV:
++        monkeypatch.delenv(name, raising=False)
+diff --git a/desire-system/tests/test_homeostasis.py b/desire-system/tests/test_homeostasis.py
+index 7b7d406..be3d14b 100644
+--- a/desire-system/tests/test_homeostasis.py
++++ b/desire-system/tests/test_homeostasis.py
+@@ -41,10 +41,21 @@ class TestDesireConfig:
+     def test_cognitive_load_exists(self):
+         assert "cognitive_load" in DESIRE_CONFIGS
+ 
+-    def test_identity_coherence_set_point_is_high(self):
+-        """identity_coherence のセットポイントは高い（自分が自分である確信）"""
++    def test_identity_coherence_set_point_is_low(self):
++        """identity_coherence もレベルは「渇き」なので、セットポイントは低い。
++
++        高く（0.9）すると、満たされた直後（level 0.0）ほど不快度が大きくなる。
++        """
++        cfg = DESIRE_CONFIGS["identity_coherence"]
++        assert cfg.set_point <= 0.3
++
++    def test_identity_just_reaffirmed_is_comfortable(self):
++        """自分を確かめた直後は不快度が小さく、離れるほど大きくなる"""
+         cfg = DESIRE_CONFIGS["identity_coherence"]
+-        assert cfg.set_point >= 0.8
++        just_now = calculate_discomfort(0.0, cfg.set_point)
++        long_ago = calculate_discomfort(1.0, cfg.set_point)
++        assert just_now < long_ago
++        assert just_now <= 0.3
+ 
+     def test_identity_coherence_follows_self_name(self, monkeypatch):
+         """identity_coherence は SELF_NAME / SELF_PRONOUN に追従する。
+@@ -135,11 +146,11 @@ class TestDesireStateWithDiscomfort:
+             updated_at="2026-04-08T00:00:00+00:00",
+             desires={
+                 "look_outside": 0.8,         # set_point=0.3, discomfort=0.5
+-                "identity_coherence": 0.5,    # set_point=0.9, discomfort=0.4
++                "identity_coherence": 0.5,    # set_point=0.3, discomfort=0.2
+             },
+             discomforts={
+                 "look_outside": 0.5,
+-                "identity_coherence": 0.4,
++                "identity_coherence": 0.2,
+             },
+             dominant="look_outside",
+         )
+diff --git a/desire-system/tests/test_timestamps.py b/desire-system/tests/test_timestamps.py
+new file mode 100644
+index 0000000..a9397eb
+--- /dev/null
++++ b/desire-system/tests/test_timestamps.py
+@@ -0,0 +1,63 @@
++"""記憶の時刻の解釈（memory-mcp はタイムゾーンの無い現地時刻で書く）。"""
++
++import sqlite3
++from datetime import datetime, timedelta, timezone
++
++import pytest
++
++from backend import SQLiteMemoryAdapter, _coerce_ts
++from desire_updater import calculate_desire_level
++
++JST = timezone(timedelta(hours=9))
++
++
++def test_naive_timestamp_is_read_as_local_time():
++    ts = _coerce_ts("2026-12-10T00:15:28")
++    assert ts == datetime(2026, 12, 10, 0, 15, 28, tzinfo=JST)
++
++
++def test_naive_timestamp_follows_desire_timezone(monkeypatch):
++    monkeypatch.setenv("DESIRE_TIMEZONE", "-05:00")
++    ts = _coerce_ts("2026-12-10T00:00:00")
++    assert ts.utcoffset() == timedelta(hours=-5)
++
++
++def test_aware_timestamp_is_kept():
++    ts = _coerce_ts("2026-12-09T15:11:20+00:00")
++    assert ts == datetime(2026, 12, 9, 15, 11, 20, tzinfo=timezone.utc)
++
++
++def test_memory_written_just_now_is_not_in_the_future():
++    # memory-mcp が JST 00:15 に書いた記憶を、UTC 15:45（= JST 00:45）に読む
++    now = datetime(2026, 12, 9, 15, 45, tzinfo=timezone.utc)
++    level = calculate_desire_level(_coerce_ts("2026-12-10T00:15:00"), 1.0, now)
++    assert level == pytest.approx(0.5)
++
++
++def _make_db(path, rows):
++    conn = sqlite3.connect(path)
++    conn.execute("CREATE TABLE memories (id TEXT, content TEXT, timestamp TEXT)")
++    conn.executemany("INSERT INTO memories VALUES (?, ?, ?)", rows)
++    conn.commit()
++    conn.close()
++
++
++def test_latest_is_chosen_by_time_not_by_string_order(tmp_path):
++    db = tmp_path / "memory.db"
++    # 文字列では naive の JST（"2026-12-10T..."）が大きいが、時刻は UTC 付きのほうが新しい
++    _make_db(db, [
++        ("a", "外を見た（memory-mcp）", "2026-12-10T00:15:00"),  # = 2026-12-09T15:15Z
++        ("b", "[desire:look_outside] 外を見た", "2026-12-09T15:30:00+00:00"),
++    ])
++    latest = SQLiteMemoryAdapter(db).latest_satisfaction_ts(["外を見た"])
++    assert latest == datetime(2026, 12, 9, 15, 30, tzinfo=timezone.utc)
++
++
++def test_more_than_fifty_naive_rows_do_not_hide_newer_aware_row(tmp_path):
++    db = tmp_path / "memory.db"
++    # JST 02〜08 時（= UTC で前日 17〜23 時）の記憶が 60 件。文字列では UTC 付きの行より上に来る
++    rows = [(f"n{i}", "考えた", f"2026-12-10T0{2 + i % 7}:00:00") for i in range(60)]
++    rows.append(("u", "[desire:cognitive_load] 考えた", "2026-12-10T01:00:00+00:00"))
++    _make_db(db, rows)
++    latest = SQLiteMemoryAdapter(db).latest_satisfaction_ts(["考えた"])
++    assert latest == datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc)
+-- 
+2.56.1
+
