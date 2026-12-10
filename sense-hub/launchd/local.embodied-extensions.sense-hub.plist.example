@@ -16,6 +16,9 @@
     <!-- 掲示板。使わないなら次の 2 つを消す -->
     <key>SENSE_BOARD_TOKEN_DIR</key><string>/PATH/TO/HOME/.local/share/embodied-extensions/memos/secrets</string>
     <key>SENSE_BOARD_PEOPLE</key><string>human</string>
+    <!-- 外の天気（気象庁のコード。sense-hub/README.md の「外の天気」）。使わないなら次の 2 つを消す -->
+    <key>SENSE_WEATHER_OFFICE</key><string>000000</string>
+    <key>SENSE_WEATHER_STATION</key><string>00000</string>
     <key>SENSE_HUB_ROOMS</key><string>/PATH/TO/embodied-extensions/rooms.toml</string>
   </dict>
   <key>RunAtLoad</key><true/>

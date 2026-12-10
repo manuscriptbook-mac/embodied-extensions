@@ -52,6 +52,14 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (agent, post_id)
     );
     """,
+    # 3: 外の天気の最新値（観測と予報、それぞれ 1 行。値は取得元に依存しない形の JSON）
+    """
+    CREATE TABLE weather_latest (
+        kind       TEXT PRIMARY KEY,
+        data       TEXT NOT NULL,
+        fetched_at REAL NOT NULL
+    );
+    """,
 ]
 
 _POST_COLUMNS = "id, author, created_at, text, kind, parent_id, mentions"
@@ -218,3 +226,25 @@ class Store:
                 "INSERT OR IGNORE INTO board_reads (agent, post_id, read_at) VALUES (?, ?, ?)",
                 [(agent, pid, at) for pid in post_ids],
             )
+
+    # --- 外の天気 ---
+
+    def save_weather(self, kind: str, data: dict, fetched_at: float) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO weather_latest (kind, data, fetched_at) VALUES (?, ?, ?)"
+                " ON CONFLICT (kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
+                (kind, json.dumps(data, ensure_ascii=False), fetched_at),
+            )
+
+    def load_weather(self, kind: str) -> tuple[dict, float] | None:
+        row = self._db.execute(
+            "SELECT data, fetched_at FROM weather_latest WHERE kind = ?", (kind,)
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            data = json.loads(row[0])
+        except ValueError:
+            return None
+        return (data, row[1]) if isinstance(data, dict) else None
