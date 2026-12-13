@@ -6,24 +6,25 @@ MCP の設定は [`sense-mcp/README.md`](../../sense-mcp/README.md) を見てく
 ## パッチ（`patches/`）
 
 本体の git が管理しているファイルへの変更です。当てる本体のコミットは `patches/BASE` にあります。
-0001 と 0002 は `BASE` に単独で当たります。0001 は 0002 より先に当ててください。0003 は 0002 の上に当たります。
+0001 と 0002 は `BASE` に単独で当たります。0001 は 0002 より先に当ててください。0003 は 0002 の上に当たります。0004 は `BASE` に単独で当たります。
 
 | パッチ | 種類 | 中身 |
 |---|---|---|
 | `0001-desire-system-fix-identity_coherence-set-point-and-t.patch` | 上位の不具合の修正。上位で直ったら外す | `identity_coherence` のセットポイントを 0.9 から 0.3 に直す（`desire_updater.py` と `individual-kernel-mcp` の `allostasis.py`。[lifemate-ai/embodied-agy#2](https://github.com/lifemate-ai/embodied-agy/issues/2)）。タイムゾーンのない記憶の時刻を `DESIRE_TIMEZONE` の現地時刻として読み、最新の充足記録を解釈した時刻で選ぶ。テストを `.env` から切り離す（[lifemate-ai/embodied-agy#3](https://github.com/lifemate-ai/embodied-agy/issues/3)） |
-| `0002-desire-system-record-partial-satisfaction-for-embodi.patch` | embodied-extensions のための改造。当て続ける | `satisfy_desire` を `partially_satisfied` で呼んだとき、`partial_keywords` で証拠を記録する。そうすると欲求は 0 まで下がらず、`DESIRE_PARTIAL_SATISFACTION_FLOOR` までしか下がらない。`check_rooms` で部屋の空気や外の気温を確かめたとき（`observe_room` / `look_outside`）に使う |
+| `0002-desire-system-record-partial-satisfaction-for-embodi.patch` | embodied-extensions のための改造。当て続ける | `satisfy_desire` を `partially_satisfied` で呼んだとき、`partial_keywords` で証拠を記録する。そうすると欲求は 0 まで下がらず、`DESIRE_PARTIAL_SATISFACTION_FLOOR` までしか下がらない。`check_rooms` で部屋の空気や外の気温を確かめたとき（`observe_room` / `look_outside`）に使う。部分充足の目印がない欲求を `partially_satisfied` で呼んだときは、記録されなかった理由と `satisfied` で呼び直すことを返す |
 | `0003-desire-system-let-words-on-the-board-partly-satisfy-.patch` | embodied-extensions のための改造。当て続ける | `miss_companion`（「〈人〉に会いたい」）に `partial_keywords` を足す。掲示板で相手の言葉を読んだとき（#11）に使う |
+| `0004-interoception-don-t-phrase-short-intervals-and-after.patch` | embodied-extensions のための改造。当て続ける | `scripts/interoception.ts` の身体感覚の文言を直す。前回から 20 分以内の「熱がまだある」を「さっきの続きの気配がある」に、15〜17 時の「少し重い」を「日が少し傾いてきた」にする。毎回新しい会話で動くと（#15）、発熱や疲れと取り違えて行動を先送りしていた |
 
 当てる・戻す（本体のリポジトリの直下で）:
 
 ```bash
 P=../embodied-extensions/integration/embodied-claude/patches
-git apply $P/0001-*.patch $P/0002-*.patch $P/0003-*.patch      # 当てる（コミットはしない）
-git apply -R $P/0003-*.patch $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
+git apply $P/0001-*.patch $P/0002-*.patch $P/0003-*.patch $P/0004-*.patch      # 当てる（コミットはしない）
+git apply -R $P/0004-*.patch $P/0003-*.patch $P/0002-*.patch $P/0001-*.patch   # 戻す（逆の順）
 ```
 
-上位で #2 と #3 が直ったら、すべて戻してから上位を取り込み（`git pull`）、0002 と 0003 だけを当て直します。
-0002 や 0003 が当たらなくなったら、新しい上位に合わせて作り直し、`BASE` を更新してください。
+上位で #2 と #3 が直ったら、すべて戻してから上位を取り込み（`git pull`）、0002〜0004 だけを当て直します。
+0002〜0004 が当たらなくなったら、新しい上位に合わせて作り直し、`BASE` を更新してください。
 
 ## 「誰かと話したい」欲求（#9）
 
@@ -101,3 +102,94 @@ memory-mcp は、埋め込みモデルを読み込んで温め終わるまで MC
 ```
 
 embodied-agy の memory-mcp も同じコードですが、ログには同じ症状が出ていないので、今は足していません。
+
+## 自律行動を毎回新しい会話で実行する（#15）
+
+上流の `autonomous-action.sh` は、前回の会話（`heartbeat-session-id`）を `--resume` で続けます。会話は日をまたいでも新しくならず、
+数日で数十 MB まで膨らみます。Claude Code は自動で圧縮するので頭打ちになりますが、それでも 1 回に数十万トークンを送り直します
+（embodied-agy では、これで利用枠を使い切りました）。ここでは、毎回新しい会話で始め、引き継ぎは TODO.md と記憶に任せます。
+
+### 1. `autonomous-action.sh` に会話の扱いを足す
+
+`HEARTBEAT_MODEL=...` の行のすぐ下に足します。
+
+```bash
+# fresh: 毎回新しい会話で始める（既定）。引き継ぎは TODO.md と記憶に任せる
+# resume: heartbeat-session-id の会話を続ける（上流の挙動。会話が膨らみ続ける）
+HEARTBEAT_SESSION_MODE="${HEARTBEAT_SESSION_MODE:-fresh}"
+```
+
+続きから実行するかどうかの分岐（`if [ -f "$SESSION_FILE" ]; then`）を、次のように変えます。
+`fresh` のときは常に `run_new_session` を通ります。会話 ID は記録のために `heartbeat-session-id` へ書き続けます。
+
+```bash
+if [ "$HEARTBEAT_SESSION_MODE" = "resume" ] && [ -f "$SESSION_FILE" ]; then
+```
+
+1 回あたりの消費を比べられるように、`SESSION_FILE=...` の下に次の関数を足し、`run_new_session` と続きからの実行の両方で、
+結果の本文をログに書く直前に `log_usage "$RESULT_JSON"`（続きからの実行では `log_usage "$RESULT"`）を呼びます。
+
+```bash
+log_usage() {
+  echo "$1" | jq -r '"[usage] model='"$HEARTBEAT_MODEL"' mode='"$HEARTBEAT_SESSION_MODE"' turns=\(.num_turns // "?") cost_usd=\(.total_cost_usd // "?") in=\(.usage.input_tokens // "?") cache_read=\(.usage.cache_read_input_tokens // "?") cache_create=\(.usage.cache_creation_input_tokens // "?") out=\(.usage.output_tokens // "?") duration_ms=\(.duration_ms // "?")"' 2>/dev/null >> "$LOG_FILE"
+}
+```
+
+### 2. 補足ルールを直す
+
+「行動の最後に心残りチェックをする」の行を、次の 4 行に置き換えます。前の 2 行は、確かめるだけで終わったり、
+「次の回で」を先送りし続けたりするのを防ぐためのものです（新しい会話では、先送りしたことを覚えていないため）。
+
+```
+- 確かめるだけで終わらせない。欲求の中から高いものを一つ選び、今回の行動で向き合う（読書、調べもの、掲示板に書く、など）
+- TODO.md に「次の回で」と書いてあることは、今回やる。先送りは一度までにする
+- Heartbeat は毎回新しい会話で始まり、終わると会話ごと消える。前回の Heartbeat でしたことは、TODO.md と記憶にあるものしか次の自分に届かない
+- 行動の最後に心残りチェックをする。次の自分が知っておく必要があること（やりかけの作業、約束、続きの位置、気づいた変化）だけを、TODO.md か記憶に残す。何もなければ残さなくてよい。続きがあれば TODO.md の「前回の続き」に書いて次の Heartbeat に引き継ぐ。今回の Heartbeat はこの 1 回で終わる
+```
+
+「必ず残せ」とはしません。毎回の保存で、ツールの呼び出しや似た記憶が増えるのを避けるためです。
+
+### 3. `schedule.conf` のルーチン回の空振りをなくす
+
+ルーチン回で間隔が空いたものがないと、何もせずに終わっていました。`ROUTINE_PROMPT` の最後に足します。
+
+```
+間隔が空いたものがなければ、ルーチンはせず、通常回として .claude/body.md の「行動の手順（Heartbeat Protocol）」に従って行動せよ。
+```
+
+### 4. `.env`（任意）
+
+```
+HEARTBEAT_SESSION_MODE=fresh     # resume で上流の挙動に戻る
+HEARTBEAT_MODEL=sonnet           # 試行中。既定は haiku
+DESIRE_OBSERVE_ROOM_HOURS=1      # 既定は 0.167（10 分）。15 分おきの起動では、部屋を確かめても毎回 1.0 に戻っていた
+```
+
+あわせてパッチ 0004 を当ててください。15 分おきの起動では、身体感覚に毎回「熱がまだある」が入り、休む理由にされていました。
+
+### 確かめ方
+
+```bash
+./autonomous-action.sh --dry-run      # [SESSION_MODE] fresh と、補足ルールの 4 行が入っていること
+grep -h '^\[usage\]' .autonomous-logs/*.log | tail   # 実行後、1 回ごとの消費が出ていること
+```
+
+## 欲求の記録で、部分と完全を使い分ける
+
+部屋の空気や掲示板では「部分的に満たす」と教えているので、ほかの欲求でも `partially_satisfied` を選びがちです。
+ところが部分充足の目印（`partial_keywords`）を持つのは `observe_room`、`look_outside`、`miss_companion` の三つだけで、
+「何か調べたい」（`browse_curiosity`）や「頭を使いたい」（`cognitive_load`）を部分充足で呼んでも何も記録されません。
+実際に、論文や本を読んだあと部分充足で呼び続け、値が 1.0 のまま動かず、記録の不具合として TODO.md に残していました。
+
+パッチ 0002 で、このとき記録されなかった理由と呼び直し方を返すようにしました。あわせて、`.claude/senses.md` の最後に次の節を足します。
+
+```
+### 欲求の記録（部分と完全の使い分け）
+
+`partially_satisfied` が使えるのは、上に書いた三つ（部屋の空気 `observe_room`、外の様子 `look_outside`、掲示板で届いた言葉 `miss_companion`）だけです。
+それ以外の欲求には部分的な充足がなく、`partially_satisfied` で呼んでも何も記録されません。
+
+- 論文や本を読み進めた、調べものをした → `satisfy_desire(desire_name="browse_curiosity", outcome="satisfied", action_summary=…)`
+- 読んだことを考え、感想や自分の言葉にまとめた → `satisfy_desire(desire_name="cognitive_load", outcome="satisfied", action_summary=…)`
+- 途中まででも、その回にできたことがあれば `satisfied` で構いません。続きは TODO.md に残します
+```

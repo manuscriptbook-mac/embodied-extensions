@@ -1,8 +1,8 @@
-From 1ce932ecddc2342d82a493c63629a0fe406b3a28 Mon Sep 17 00:00:00 2001
+From ccb022630f15bf3162787114f94f098b27214862 Mon Sep 17 00:00:00 2001
 From: manuscriptbook-mac
  <364551232+manuscriptbook-mac@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 18:04:31 +0900
-Subject: [PATCH] desire-system: let words on the board partly satisfy
+Subject: [PATCH 3/4] desire-system: let words on the board partly satisfy
  miss_companion
 
 With no camera or voice, a companion running autonomously has almost no
@@ -32,7 +32,7 @@ index 1115426..d347847 100644
      "observe_room": DesireConfig(
          satisfaction_hours=float(os.getenv("DESIRE_OBSERVE_ROOM_HOURS", "0.167")),
 diff --git a/desire-system/tests/test_partial_satisfaction.py b/desire-system/tests/test_partial_satisfaction.py
-index 9431d58..6bbeab4 100644
+index 26bf081..08ca007 100644
 --- a/desire-system/tests/test_partial_satisfaction.py
 +++ b/desire-system/tests/test_partial_satisfaction.py
 @@ -29,7 +29,7 @@ class _FakeAdapter:

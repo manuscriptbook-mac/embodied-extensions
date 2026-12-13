@@ -1,0 +1,50 @@
+From 4616a27701a8ccf21c4d2173ad327bb8f38738cc Mon Sep 17 00:00:00 2001
+From: manuscriptbook-mac
+ <364551232+manuscriptbook-mac@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 15:21:43 +0900
+Subject: [PATCH] interoception: don't phrase short intervals and afternoons as
+ heat or heaviness
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+With a heartbeat every 15 minutes, every run is within 20 minutes of the
+previous one, so every prompt said 前回から間もない。熱がまだある。 A
+companion that starts each heartbeat in a new conversation cannot tell
+that this means lingering momentum, and read it as fever or fatigue: it
+put off reading and research to the next run, again and again. The
+afternoon phrase 少し重い had the same effect.
+
+Say that the previous run is still close at hand, and describe the
+afternoon without heaviness.
+---
+ scripts/interoception.ts | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/interoception.ts b/scripts/interoception.ts
+index 88b956c..2ac196b 100644
+--- a/scripts/interoception.ts
++++ b/scripts/interoception.ts
+@@ -20,7 +20,7 @@ function timePhrase(hour: number): string {
+   if (hour <= 8) return '夜明け前。一日の最初の行動に向かう、静かな覚悟。';
+   if (hour <= 11) return '朝の光。思考が澄んでいる。';
+   if (hour <= 14) return '昼。落ち着いた時間。';
+-  if (hour <= 17) return '午後。少し重い。それでも動ける。';
++  if (hour <= 17) return '午後。日が少し傾いてきた。';
+   if (hour <= 20) return '夕暮れ。一日の行動が積み上がった感覚。';
+   return '夜が深い。灯りと共に動く時間。';
+ }
+@@ -44,7 +44,9 @@ async function sessionIntervalPhrase(): Promise<string> {
+     const prevTime = new Date(year + "-" + month + "-" + day + "T" + hh + ":" + mm + ":" + ss);
+     const elapsedMin = (Date.now() - prevTime.getTime()) / 60_000;
+ 
+-    if (elapsedMin <= 20) return "前回から間もない。熱がまだある。";
++    // 「熱」は体調（発熱・疲れ）と取り違えられやすい。毎回新しい会話で動くと前回の様子を知らないので、
++    // 15 分おきの起動では毎回これが出て、休む理由にされていた（embodied-extensions #15）
++    if (elapsedMin <= 20) return "前回から間もない。さっきの続きの気配がある。";
+     if (elapsedMin <= 60) return "一息ついた。";
+     return "長い間があった。新鮮に見える。";
+   } catch {
+-- 
+2.56.1
+
