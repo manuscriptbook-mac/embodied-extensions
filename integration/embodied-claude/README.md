@@ -191,5 +191,6 @@ grep -h '^\[usage\]' .autonomous-logs/*.log | tail   # 実行後、1 回ごと�
 
 - 論文や本を読み進めた、調べものをした → `satisfy_desire(desire_name="browse_curiosity", outcome="satisfied", action_summary=…)`
 - 読んだことを考え、感想や自分の言葉にまとめた → `satisfy_desire(desire_name="cognitive_load", outcome="satisfied", action_summary=…)`
+- `recall` で自分の記憶を引いて前の自分とのつながりを確かめたとき、日誌（`append_daybook`）や振り返りで自分のことを言葉にしたとき → `satisfy_desire(desire_name="identity_coherence", outcome="satisfied", action_summary=…)`
 - 途中まででも、その回にできたことがあれば `satisfied` で構いません。続きは TODO.md に残します
 ```
