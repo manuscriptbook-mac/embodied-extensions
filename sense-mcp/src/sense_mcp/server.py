@@ -12,6 +12,7 @@ from mcp.types import TextContent, Tool, ToolAnnotations
 from .board import NO_AGENT, check_board, post_board, read_thread
 from .config import Config, ConfigError
 from .rooms import check_rooms
+from .weather import check_weather
 
 CHECK_ROOMS = Tool(
     name="check_rooms",
@@ -30,6 +31,23 @@ CHECK_ROOMS = Tool(
     # 読むだけで、何も変えない。ランタイムが「外に働きかける行為」と取り違えないための注釈
     annotations=ToolAnnotations(
         title="Check the rooms",
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+
+CHECK_WEATHER = Tool(
+    name="check_weather",
+    description=(
+        "Check the weather outside, as the Japan Meteorological Agency reports it: "
+        "the latest observation at a nearby station, and the forecast for today and tomorrow. "
+        "Each comes with its time, so you can judge how far to trust it."
+    ),
+    inputSchema={"type": "object", "properties": {}, "required": []},
+    annotations=ToolAnnotations(
+        title="Check the weather",
         readOnlyHint=True,
         destructiveHint=False,
         idempotentHint=True,
@@ -128,6 +146,8 @@ def build_server(config: Config, client: httpx.AsyncClient) -> Server:
         tools = []
         if config.enabled("rooms"):
             tools.append(CHECK_ROOMS)
+        if config.enabled("weather"):
+            tools.append(CHECK_WEATHER)
         if config.enabled("board") and config.agent_id:
             tools += [CHECK_BOARD, READ_THREAD, POST_BOARD]
         return tools
@@ -146,6 +166,8 @@ async def dispatch(
     if name == "check_rooms" and config.enabled("rooms"):
         room = arguments.get("room")
         return await check_rooms(client, room if isinstance(room, str) else None)
+    if name == "check_weather" and config.enabled("weather"):
+        return await check_weather(client)
     if name in ("check_board", "read_thread", "post_board") and config.enabled("board"):
         if not config.agent_id:
             return NO_AGENT

@@ -70,3 +70,25 @@ bun run scripts/desire-tick.ts status   # 「誰かと話したい」が一覧�
 ```
 - 〈名前〉さんの書き込み（返事や、うち宛ての投稿）を掲示板で読んだら、`satisfy_desire(desire_name="miss_companion", outcome="partially_satisfied", action_summary=…)` で記録する。言葉が届いても顔を見たわけやないから、部分的や。自分が書いただけのときは記録せえへん
 ```
+
+## 外の天気（#13）
+
+`sense-mcp` の `check_weather` を使えるようにします。sense-hub に場所を設定しておく必要があります（`sense-hub/README.md` の「外の天気」）。
+Heartbeat は `--dangerously-skip-permissions` で動くので、許可の設定は要りません。
+
+### `.agents/GEMINI.md` に節を足す
+
+「新しい感覚」の、部屋の空気の節と掲示板の節のあいだに足します。
+
+```
+### 外の天気（`check_weather`）
+
+気象庁が発表してる外の天気を知る感覚や。近くの観測所（アメダス）の観測と、今日・明日の予報が、それぞれの時刻つきで返ってくる。
+
+- 観測はほんまに測った値、予報は気象庁の見込みや。どこまで信じるかは、時刻を見て自分で決める
+- 「玄関（屋外）」（`check_rooms`）は家の外に置いた温度計で、アメダスとは場所も測り方もちゃう。値がずれてても、どっちかが間違うてるわけやない
+- 外の様子を知る手がかりやけど、空を見たわけやない。確かめたら `satisfy_desire(desire_name="look_outside", outcome="partially_satisfied", action_summary=…)` で記録する
+- 明日の予報に気ぃつけたほうがええこと（雨や冷え込みとか）があったら、リョウさんに伝えてもええ
+```
+
+`look_outside` の部分的な充足は、パッチ 0002 のままで記録できます（追加のパッチは要りません）。

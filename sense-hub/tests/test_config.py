@@ -77,3 +77,35 @@ def test_load_board_tokens_invalid(tmp_path, files):
         load_board_tokens(tmp_path)
     with pytest.raises(SettingsError):
         load_board_tokens(tmp_path / "missing")
+
+
+def test_weather_settings():
+    s = Settings.from_env({})
+    assert not s.weather_enabled
+    s = Settings.from_env({
+        "SENSE_WEATHER_OFFICE": "130000", "SENSE_WEATHER_AREA": "130010",
+        "SENSE_WEATHER_POINT": "44132", "SENSE_WEATHER_STATION": "44132",
+        "SENSE_WEATHER_OBSERVATION_INTERVAL": "900",
+    })
+    assert s.weather_enabled
+    assert (s.weather_office, s.weather_area, s.weather_point, s.weather_station) == (
+        "130000", "130010", "44132", "44132"
+    )
+    assert s.weather_observation_interval == 900.0 and s.weather_forecast_interval == 1800.0
+    assert Settings.from_env({"SENSE_WEATHER_STATION": "44132"}).weather_enabled
+
+
+@pytest.mark.parametrize(
+    ("env", "name"),
+    [
+        ({"SENSE_WEATHER_OFFICE": "13"}, "SENSE_WEATHER_OFFICE"),
+        ({"SENSE_WEATHER_STATION": "../../x"}, "SENSE_WEATHER_STATION"),
+        ({"SENSE_WEATHER_OFFICE": "１３００００"}, "SENSE_WEATHER_OFFICE"),
+        ({"SENSE_WEATHER_AREA": "130010"}, "SENSE_WEATHER_AREA"),
+        ({"SENSE_WEATHER_OBSERVATION_INTERVAL": "60"}, "SENSE_WEATHER_OBSERVATION_INTERVAL"),
+        ({"SENSE_WEATHER_FORECAST_INTERVAL": "60"}, "SENSE_WEATHER_FORECAST_INTERVAL"),
+    ],
+)
+def test_invalid_weather_settings(env, name):
+    with pytest.raises(SettingsError, match=name):
+        Settings.from_env(env)
