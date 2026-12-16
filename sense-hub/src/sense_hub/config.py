@@ -15,6 +15,17 @@ MIN_FLUSH_INTERVAL = 1.0
 DEFAULT_BOARD_URL = "http://127.0.0.1:8081"
 DEFAULT_BOARD_POLL_INTERVAL = 60.0
 MIN_BOARD_POLL_INTERVAL = 5.0
+DEFAULT_WEATHER_OBSERVATION_INTERVAL = 600.0   # アメダスの更新は 10 分ごと
+MIN_WEATHER_OBSERVATION_INTERVAL = 300.0
+DEFAULT_WEATHER_FORECAST_INTERVAL = 1800.0
+MIN_WEATHER_FORECAST_INTERVAL = 600.0
+# 外の天気の場所（気象庁のコード）。環境変数の名前、桁数、説明
+WEATHER_CODES = (
+    ("SENSE_WEATHER_OFFICE", 6, "府県予報区"),
+    ("SENSE_WEATHER_AREA", 6, "一次細分区域"),
+    ("SENSE_WEATHER_POINT", 5, "気温の代表地点"),
+    ("SENSE_WEATHER_STATION", 5, "アメダスの観測所"),
+)
 # Memos のユーザー名の規則（英数字と -、先頭と末尾は英数字）。小文字に限る（sense-mcp の SENSE_AGENT_ID と同じ）
 USERNAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,34}[a-z0-9])?$")
 
@@ -34,6 +45,17 @@ class Settings:
     board_token_dir: Path | None = None  # 未設定なら掲示板を使わない
     board_people: tuple[str, ...] = ()   # 人間のユーザー名（宛先に書けるようにする）
     board_poll_interval: float = DEFAULT_BOARD_POLL_INTERVAL
+    # 外の天気（気象庁）。府県予報区も観測所もなければ使わない。場所はリポジトリに書かない
+    weather_office: str | None = None
+    weather_area: str | None = None
+    weather_point: str | None = None
+    weather_station: str | None = None
+    weather_observation_interval: float = DEFAULT_WEATHER_OBSERVATION_INTERVAL
+    weather_forecast_interval: float = DEFAULT_WEATHER_FORECAST_INTERVAL
+
+    @property
+    def weather_enabled(self) -> bool:
+        return self.weather_office is not None or self.weather_station is not None
 
     @property
     def db_path(self) -> Path:
@@ -64,6 +86,16 @@ class Settings:
         for person in people:
             if not USERNAME.match(person):
                 raise SettingsError(f"SENSE_BOARD_PEOPLE のユーザー名が規則に合わない: {person!r}")
+        codes = {}
+        for name, digits, label in WEATHER_CODES:
+            value = (e.get(name) or "").strip() or None
+            if value is not None and not (value.isascii() and value.isdigit() and len(value) == digits):
+                raise SettingsError(f"{name} は{label}のコード（数字 {digits} 桁）で書く: {value!r}")
+            codes[name] = value
+        if codes["SENSE_WEATHER_OFFICE"] is None and (
+            codes["SENSE_WEATHER_AREA"] or codes["SENSE_WEATHER_POINT"]
+        ):
+            raise SettingsError("SENSE_WEATHER_AREA と SENSE_WEATHER_POINT は SENSE_WEATHER_OFFICE と一緒に書く")
         return cls(
             rooms_path=Path(get("SENSE_HUB_ROOMS", DEFAULT_ROOMS)).expanduser(),
             data_dir=Path(get("SENSE_HUB_DATA_DIR", DEFAULT_DATA_DIR)).expanduser(),
@@ -77,6 +109,18 @@ class Settings:
             board_people=people,
             board_poll_interval=number(
                 "SENSE_BOARD_POLL_INTERVAL", DEFAULT_BOARD_POLL_INTERVAL, MIN_BOARD_POLL_INTERVAL
+            ),
+            weather_office=codes["SENSE_WEATHER_OFFICE"],
+            weather_area=codes["SENSE_WEATHER_AREA"],
+            weather_point=codes["SENSE_WEATHER_POINT"],
+            weather_station=codes["SENSE_WEATHER_STATION"],
+            weather_observation_interval=number(
+                "SENSE_WEATHER_OBSERVATION_INTERVAL", DEFAULT_WEATHER_OBSERVATION_INTERVAL,
+                MIN_WEATHER_OBSERVATION_INTERVAL,
+            ),
+            weather_forecast_interval=number(
+                "SENSE_WEATHER_FORECAST_INTERVAL", DEFAULT_WEATHER_FORECAST_INTERVAL,
+                MIN_WEATHER_FORECAST_INTERVAL,
             ),
         )
 

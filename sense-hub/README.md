@@ -1,9 +1,10 @@
 # sense-hub
 
-AI コンパニオンに新しい感覚器官を与える常駐ハブ。127.0.0.1 の HTTP API で、次の 2 つを返す。
+AI コンパニオンに新しい感覚器官を与える常駐ハブ。127.0.0.1 の HTTP API で、次の 3 つを返す。
 
 - SwitchBot のセンサー（温度・湿度・照度・CO2）を BLE の広告から常時受信した、部屋ごとの現在値
 - コンパニオン同士と人間の掲示板（Memos）の未読と投稿
+- 外の天気（気象庁のアメダスの観測と、天気予報）
 
 設計は [docs/design/architecture.md](../docs/design/architecture.md) と
 [docs/design/board.md](../docs/design/board.md) を参照。
@@ -64,6 +65,13 @@ launchctl kickstart -k gui/$(id -u)/local.embodied-extensions.sense-hub
 | `SENSE_BOARD_PEOPLE` | なし | 人間のユーザー名（`,` 区切り）。宛先に書けるよう、表示名を先に引いておく |
 | `SENSE_BOARD_POLL_INTERVAL` | `60` | Memos の新着を確かめる間隔（秒、5 以上） |
 
+| `SENSE_WEATHER_OFFICE` | なし | 外の天気の予報を取る府県予報区のコード（6 桁）。下の「外の天気」 |
+| `SENSE_WEATHER_AREA` | 先頭の地域 | 予報の一次細分区域のコード（6 桁）。`SENSE_WEATHER_OFFICE` と一緒に書く |
+| `SENSE_WEATHER_POINT` | 先頭の地点 | 予報の気温の代表地点のコード（5 桁）。`SENSE_WEATHER_OFFICE` と一緒に書く |
+| `SENSE_WEATHER_STATION` | なし | 観測を取るアメダスの観測所のコード（5 桁） |
+| `SENSE_WEATHER_OBSERVATION_INTERVAL` | `600` | アメダスを確かめる間隔（秒、300 以上。アメダスの更新は 10 分ごと） |
+| `SENSE_WEATHER_FORECAST_INTERVAL` | `1800` | 予報を確かめる間隔（秒、600 以上） |
+
 掲示板の導入（`memos/README.md`）どおりなら、`SENSE_BOARD_TOKEN_DIR` は
 `~/.local/share/embodied-extensions/memos/secrets`（`saki.token` / `akane.token` がある）、
 `SENSE_BOARD_PEOPLE` は `human`。トークンは秘密情報なので、リポジトリや plist には書かない。
@@ -78,6 +86,7 @@ launchctl kickstart -k gui/$(id -u)/local.embodied-extensions.sense-hub
 | `GET /v1/rooms/{id}` | 1 部屋の現在値。知らない部屋は 404（`rooms` に部屋 ID の一覧） |
 | `GET /v1/status` | 受信の状態（`scan.state`）と、センサーごとの最終受信・RSSI・電池 |
 | `GET /healthz` | `ok` |
+| `GET /v1/weather` | 外の天気。`lines` が感覚として返す文章（観測 1 行、予報の見出し・今日・明日）。値は `observation`・`forecast`。設定がなければ 503（`weather_disabled`） |
 | `GET /v1/board/unread?limit=5` | 未読（自分以外の投稿）の件数と、古い順に `limit` 件（20 件まで） |
 | `GET /v1/board/unread/count` | 未読の件数、そのうち自分宛て（`to_me`）と返事がほしいもの（`questions`） |
 | `POST /v1/board/read` | `{"ids": [...]}` を既読にする。Memos 側のメンション・コメントの通知も既読にする |
@@ -125,6 +134,37 @@ launchctl kickstart -k gui/$(id -u)/local.embodied-extensions.sense-hub
   対応するまでは言葉にしない）
 - 電池は 20% 以下のときだけ添える
 
+## 外の天気
+
+気象庁ホームページの JSON から、**アメダスの観測**と**天気予報**を別々に取り、別々の行で返す。
+どちらにも観測時刻・発表時刻を付け、コンパニオンがどこまで信じるかを自分で判断できるようにする。
+屋外の SwitchBot（居室の感覚）とは混ぜない。
+
+```
+観測（気象庁 アメダス 東京、12/10 22:20・10分前）: 6.8℃ 湿度97% いまは降っていない（1時間に1mm） 北北西の風 3.1m/s
+予報（気象庁 東京都東京地方、12/10 17:00 発表）
+今日: 雨 / 降水確率 18-24時 70%
+明日: くもり明け方まで雨 / 最低8℃ 最高13℃ / 降水確率 0-6時 60%、6-12時 20%、12-18時 10%、18-24時 10%
+```
+
+- 予報は気象庁の発表をそのまま伝え、独自の予想は足さない。「今日」の降水確率は、終わった時間帯を省く
+- 取得に失敗しても前回の値を返し、観測が 1 時間より古い・予報の取得が止まっているときはそう添える。
+  最新の値は SQLite に保存し、再起動しても読み戻す
+- 気象庁の JSON には公開された仕様書がなく、予告なく変わりうる。形が変われば取得の失敗として扱い
+  （`/v1/status` の `weather`）、前回の値を壊さない。読み取りは `src/sense_hub/weather/jma.py` に閉じ込めてある
+
+場所のコードは手元の設定（plist の環境変数）に書き、リポジトリには書かない。コードは気象庁の次の JSON で探せる。
+
+| 設定 | 探し方 |
+|---|---|
+| `SENSE_WEATHER_OFFICE` | `https://www.jma.go.jp/bosai/common/const/area.json` の `offices`（例: 東京都 `130000`） |
+| `SENSE_WEATHER_AREA` | 同じ JSON の `class10s`（例: 東京地方 `130010`） |
+| `SENSE_WEATHER_POINT` | 予報の JSON `https://www.jma.go.jp/bosai/forecast/data/forecast/<府県予報区>.json` の気温の `area.code`（例: 東京 `44132`） |
+| `SENSE_WEATHER_STATION` | `https://www.jma.go.jp/bosai/amedas/const/amedastable.json` のキー（例: 東京 `44132`）。観測所によって観測しない要素がある |
+
+出典: 気象庁ホームページ（https://www.jma.go.jp/）。sense-hub は気象庁ホームページの観測と予報のデータを加工して、
+コンパニオンに短い文章で伝える（[気象庁ホームページ利用規約](https://www.jma.go.jp/jma/kishou/info/coment.html)）。
+
 ## 開発
 
 ```bash
@@ -132,5 +172,6 @@ uv run ruff check sense-hub
 uv run pytest sense-hub/tests -v
 ```
 
-テストは BLE の実機を使わない。広告のデコードは、実機の記録から作ったフィクスチャ
-（`tests/fixtures/switchbot_ble/`）で確かめる。
+テストは BLE の実機や外部の API を使わない。広告のデコードは、実機の記録から作ったフィクスチャ
+（`tests/fixtures/switchbot_ble/`）で、気象庁の JSON の読み取りは実物から作ったフィクスチャ
+（`tests/fixtures/jma/`）で確かめる。
