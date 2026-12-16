@@ -1,8 +1,8 @@
-From cc6d945b33f9389907159b32c37be521a7536fb9 Mon Sep 17 00:00:00 2001
+From 5fc81d877f0f827b4a495534efd3985f50c5d726 Mon Sep 17 00:00:00 2001
 From: manuscriptbook-mac
  <364551232+manuscriptbook-mac@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 06:29:07 +0900
-Subject: [PATCH 2/2] desire-system: record partial satisfaction for
+Subject: [PATCH 2/4] desire-system: record partial satisfaction for
  embodied-extensions senses
 
 embodied-extensions check_rooms senses the room air and the outside
@@ -11,9 +11,9 @@ now records evidence through partial_keywords, which lowers the desire
 only to DESIRE_PARTIAL_SATISFACTION_FLOOR (observe_room, look_outside).
 ---
  desire-system/desire_updater.py               |  45 +++++
- desire-system/server.py                       |  17 +-
- .../tests/test_partial_satisfaction.py        | 174 ++++++++++++++++++
- 3 files changed, 231 insertions(+), 5 deletions(-)
+ desire-system/server.py                       |  26 ++-
+ .../tests/test_partial_satisfaction.py        | 175 ++++++++++++++++++
+ 3 files changed, 241 insertions(+), 5 deletions(-)
  create mode 100644 desire-system/tests/test_partial_satisfaction.py
 
 diff --git a/desire-system/desire_updater.py b/desire-system/desire_updater.py
@@ -101,7 +101,7 @@ index 979e6e0..1115426 100644
  
          # アロスタシス: 時間帯でセットポイントを調整
 diff --git a/desire-system/server.py b/desire-system/server.py
-index 75b3cc7..4a82e5b 100644
+index 75b3cc7..b72cedd 100644
 --- a/desire-system/server.py
 +++ b/desire-system/server.py
 @@ -23,6 +23,7 @@ from desire_updater import (
@@ -132,12 +132,21 @@ index 75b3cc7..4a82e5b 100644
                      ts=datetime.now(timezone.utc),
                      metadata={"outcome": outcome, "person_id": person_id},
                  )
-@@ -226,7 +230,10 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+@@ -226,7 +230,19 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
              header = ""
              if desire_name and desire_name in DESIRE_CONFIGS:
                  label = DESIRE_CONFIGS[desire_name].label
 -                header = f"[{outcome}] {label} — {action_summary or '(no summary)'}\n\n"
-+                note = "（記録なし）" if outcome != "not_satisfied" and not evidence else ""
++                note = ""
++                if outcome == "partially_satisfied" and not evidence:
++                    # 部分充足の目印（partial_keywords）を持たない欲求。黙って捨てると、
++                    # 呼んだ側は不具合と受け取って同じ呼び方を繰り返す
++                    note = (
++                        "（記録なし: この欲求には部分充足の目印がありません。"
++                        '満たせたなら outcome="satisfied" で記録し直してください）'
++                    )
++                elif outcome != "not_satisfied" and not evidence:
++                    note = "（記録なし）"
 +                header = (
 +                    f"[{outcome}]{note} {label} — {action_summary or '(no summary)'}\n\n"
 +                )
@@ -146,10 +155,10 @@ index 75b3cc7..4a82e5b 100644
              return [TextContent(type="text", text=f"欲求レベルの更新に失敗: {e}")]
 diff --git a/desire-system/tests/test_partial_satisfaction.py b/desire-system/tests/test_partial_satisfaction.py
 new file mode 100644
-index 0000000..9431d58
+index 0000000..26bf081
 --- /dev/null
 +++ b/desire-system/tests/test_partial_satisfaction.py
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +"""Tests for partial satisfaction (e.g. sensing outside air without seeing it)."""
 +
 +from datetime import datetime, timedelta, timezone
@@ -323,7 +332,8 @@ index 0000000..9431d58
 +    )
 +
 +    assert adapter.rows == []
-+    assert "（記録なし）" in result[0].text
++    assert "記録なし" in result[0].text
++    assert 'outcome="satisfied"' in result[0].text  # 次にどう呼べばよいかを返す
 -- 
 2.56.1
 
